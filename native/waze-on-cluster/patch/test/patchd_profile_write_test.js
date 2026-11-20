@@ -123,7 +123,7 @@ function settings(cluster, hud, pct, x, y, keep) {
 }
 /* The map keys added after the first sets were saved, at their defaults: a
  * set saved without them (as an earlier release saves it) is read with them. */
-var LATER = { hud_zoom_pct: 100 };
+var LATER = { hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
 function full(s) {
     var o = Object.assign({}, s);
     Object.keys(LATER).forEach(function (k) { if (!(k in o)) o[k] = LATER[k]; });
