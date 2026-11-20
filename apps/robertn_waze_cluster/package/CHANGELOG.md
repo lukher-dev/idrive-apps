@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+CarPlay's Patch button is offered for the cluster area the phone keeps its
+turn card in, which now starts higher, so the turn card sits at the top of
+the cluster map and the arrival-time card at its bottom.
+
 ## 0.6.20
 
 The app opens faster and uses less background CPU and memory by preparing the Logs QR code only when Logs is opened and backing off driver-profile checks when no user is signed in.
