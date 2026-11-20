@@ -456,6 +456,20 @@ async function main() {
         await c.showStored(Object.assign(settings(1, 0, 0, 0, 0, 0), { hud_zoom_pct: 100 }), true);
         assert.strictEqual(render.hudZoom, 100, 'and back');
     });
+    await check('hidden behind BMW\'s speed and the speed area go to the render with the other HUD settings; a patchd before it: not told', async () => {
+        const clear = { hud_clear: 1, hud_clear_x: 130, hud_clear_y: 300, hud_clear_w: 200, hud_clear_h: 80 };
+        const hud = renderCommands(Object.assign(settings(1, 0, 0, 0, 0, 0), clear))[2];
+        assert.deepStrictEqual([hud.hud_clear, hud.hud_clear_x, hud.hud_clear_y, hud.hud_clear_w, hud.hud_clear_h], ['1', '130', '300', '200', '80']);
+        const before = renderCommands(settings(1, 0, 0, 0, 0, 0))[2];
+        assert(!('hud_clear' in before) && !('hud_clear_x' in before), 'a patchd before it: not told');
+        /* stored settings that differ from the render's in the speed area alone move it */
+        await until('the render not hiding it', () => c.renderStatus && c.renderStatus.hud_clear === 0);
+        await c.showStored(Object.assign(settings(1, 0, 0, 0, 0, 0), clear), true);
+        assert.deepStrictEqual([render.hudClear].concat(render.hudClearRect), [1, 130, 300, 200, 80], 'the stored speed area on the render');
+        await c.showStored(Object.assign(settings(1, 0, 0, 0, 0, 0), { hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250,
+            hud_clear_h: 90 }), true);
+        assert.deepStrictEqual([render.hudClear].concat(render.hudClearRect), [0, 110, 320, 250, 90], 'and back');
+    });
     sync2.stop();
     c.close();
 
