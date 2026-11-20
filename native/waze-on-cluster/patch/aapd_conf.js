@@ -20,14 +20,14 @@
  * map slot's 2.27:1 (as proven on a car), at the owner's density
  * (DENSITIES; a lower one shows more map with smaller text). The decoder
  * crops the picture to that UI and scales it 0.85x into the 1088x480 slot
- * (srcCrop). The safe area is the CarPlay patch's for the slot (504x368 at
- * 286,72) at that scale, 592x432 at 336,84, so the phone keeps its turn
- * card where the gauges leave the slot clear. With the turn card hidden the
- * UI is the whole picture and the safe area starts at its top, where Maps
- * pins the card, and the crop cuts the card's rows off (cardCut). The
- * numbers are replaced in place; the rest of the file stays byte for
- * byte. A file without those entries and numbers, with a key twice, or
- * that is not JSON is refused (check).
+ * (srcCrop). The safe area is 504x368 at 286,72 in the slot (the CarPlay
+ * patch's before 180x80 mm) at that scale, 592x432 at 336,84, so the
+ * phone keeps its turn card where the gauges leave the slot clear. With
+ * the turn card hidden the UI is the whole picture and the safe area
+ * starts at its top, where Maps pins the card, and the crop cuts the
+ * card's rows off (cardCut). The numbers are replaced in place; the rest
+ * of the file stays byte for byte. A file without those entries and
+ * numbers, with a key twice, or that is not JSON is refused (check).
  *
  * Node 8 on the unit, no dependencies. */
 'use strict';

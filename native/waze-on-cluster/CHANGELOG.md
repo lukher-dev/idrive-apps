@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+CarPlay: recent Google Maps (tested with 26.46.1) shows its turn card on the
+cluster, centred at the top, with the arrival-time card at the bottom. Before,
+the card was missing, or in the top-left corner and drawn large. The patch
+tells the iPhone a larger cluster size and gives its cards a taller area;
+an update applies it again, in effect from the next head-unit start.
+
 ## 0.14.28
 
 Android Auto started again after a crash keeps touch and iDrive controller input.
