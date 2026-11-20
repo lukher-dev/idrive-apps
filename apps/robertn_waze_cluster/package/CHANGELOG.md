@@ -6,6 +6,11 @@ CarPlay's Patch button is offered for the cluster area the phone keeps its
 turn card in, which now starts higher, so the turn card sits at the top of
 the cluster map and the arrival-time card at its bottom.
 
+Arrival time on the cluster, a checkbox in CarPlay: whether the cluster map
+shows the phone's arrival-time card. On by default, as before; a change
+applies CarPlay's patch again and takes effect after the head unit
+restarts.
+
 ## 0.6.20
 
 The app opens faster and uses less background CPU and memory by preparing the Logs QR code only when Logs is opened and backing off driver-profile checks when no user is signed in.
