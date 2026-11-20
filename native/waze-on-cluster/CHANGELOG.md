@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The HUD map can be zoomed in, 100 to 250 %, from the app's Map zoom
+slider: it shows the middle of the map, never scaled up, and each driver
+profile keeps its own zoom. 100 % (the default) shows the whole map as
+before.
+
 ## 0.14.28
 
 Android Auto started again after a crash keeps touch and iDrive controller input.
