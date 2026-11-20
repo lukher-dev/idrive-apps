@@ -121,9 +121,21 @@ function profiles() { return JSON.parse(fs.readFileSync(PROFILES, 'utf8')); }
 function settings(cluster, hud, pct, x, y, keep) {
     return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0 };
 }
-function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+/* The map keys added after the first sets were saved, at their defaults: a
+ * set saved without them (as an earlier release saves it) is read with them. */
+var LATER = { hud_zoom_pct: 100 };
+function full(s) {
+    var o = Object.assign({}, s);
+    Object.keys(LATER).forEach(function (k) { if (!(k in o)) o[k] = LATER[k]; });
+    return o;
+}
+function same(a, b) { return JSON.stringify(full(a)) === JSON.stringify(full(b)); }
 /* map.state.conf's settings, in whatever order its lines are */
-function sameKeys(a, b) { return Object.keys(a).length === Object.keys(b).length && Object.keys(b).every(function (k) { return a[k] === b[k]; }); }
+function sameKeys(a, b) {
+    a = full(a);
+    b = full(b);
+    return Object.keys(a).length === Object.keys(b).length && Object.keys(b).every(function (k) { return a[k] === b[k]; });
+}
 function stateText(s) { return Object.keys(s).map(function (k) { return k + ' = ' + s[k]; }).join('\n') + '\n'; }
 function files() { return fs.readFileSync(PROFILES, 'utf8') + '|' + fs.readFileSync(STATE, 'utf8'); }
 /* For a check that nothing is written: past the save's delay. */
