@@ -445,6 +445,17 @@ async function main() {
     await check('a patchd before hud_keep_shown: the render not told it', async () => {
         assert.deepStrictEqual(renderCommands(settings(1, 0, 0, 0, 0))[2], { cmd: 'hud', hud_width_pct: '0', hud_x: '0', hud_y: '0' });
     });
+    await check('the HUD map\'s zoom goes to the render with the other HUD settings; a patchd before it: not told', async () => {
+        assert.deepStrictEqual(renderCommands(Object.assign(settings(1, 0, 0, 0, 0, 0), { hud_zoom_pct: 180 }))[2],
+            { cmd: 'hud', hud_width_pct: '0', hud_x: '0', hud_y: '0', hud_keep_shown: '0', hud_zoom_pct: '180' });
+        assert(!('hud_zoom_pct' in renderCommands(settings(1, 0, 0, 0, 0, 0))[2]), 'a patchd before it: not told');
+        /* stored settings that differ from the render's in the zoom alone move it */
+        await until('the render at 100 %', () => c.renderStatus && c.renderStatus.hud_zoom_pct === 100);
+        await c.showStored(Object.assign(settings(1, 0, 0, 0, 0, 0), { hud_zoom_pct: 180 }), true);
+        assert.strictEqual(render.hudZoom, 180, 'the stored zoom on the render');
+        await c.showStored(Object.assign(settings(1, 0, 0, 0, 0, 0), { hud_zoom_pct: 100 }), true);
+        assert.strictEqual(render.hudZoom, 100, 'and back');
+    });
     sync2.stop();
     c.close();
 

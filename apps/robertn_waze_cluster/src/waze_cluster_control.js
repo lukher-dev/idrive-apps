@@ -12,12 +12,14 @@
  *
  *   Render control socket (RENDER_PATH)
  *     app  -> tool  {"cmd":"guide","hide":0|1}  BMW's turn box hidden while the map shows, or not
- *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"}
+ *                   {"cmd":"cluster"|"hud","on":"0"|"1"}, {"cmd":"hud","hud_width_pct"|"hud_x","hud_y"|"hud_keep_shown"|
+ *                    "hud_zoom_pct"}
  *                    the map's settings (patchd saves them)
  *     tool -> app   {"ev":"status","state":"idle"|"starting"|"showing"|"frozen"|"error"|"unsupported",
  *                    "target","page","reason","hide_bmw_guidance","guide_disabled","cluster","hud",
- *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown"}
- *                   (hud_keep_shown 0|1, absent from a tool before it)
+ *                    "hud_state","hud_width_pct","hud_x","hud_y","hud_keep_shown","hud_zoom_pct","hud_zoom_used"}
+ *                   (hud_keep_shown 0|1, absent from a tool before it; hud_zoom_pct and
+ *                    hud_zoom_used, the zoom asked and the zoom in use, likewise)
  *                   (unsupported: the head unit refuses the tool, which stays idle)
  *                   (idle's reason: why a live stream shows no map; hide_bmw_guidance 0|1,
  *                    absent from a tool before the switch; guide_disabled 1: the cluster
@@ -108,6 +110,9 @@ const SAFE = '504x368+286+72';
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
 const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
+/* The HUD map's zoom: HUD_ZOOM_STEP_PCT steps from 100 to 250 %; the render uses at most what the box takes. */
+const HUD_ZOOM_MIN = 100, HUD_ZOOM_MAX = 250, HUD_ZOOM_STEP_PCT = 10;
+const HUD_ZOOM_STEPS = (HUD_ZOOM_MAX - HUD_ZOOM_MIN) / HUD_ZOOM_STEP_PCT;
 /* Where the map can show, the choices in their order on the page. */
 const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
 /* The HUD map moved from its centre, HUD_MOVE_PX a press, within +-HUD_MOVE_MAX; the render holds it inside the
@@ -346,8 +351,8 @@ function shownOnOf(rs) {
 
 /* The render's commands for map settings as patchd keeps them: a display
  * turned on first, so a switch from one display to the other never passes
- * through neither, then the HUD's size, place and whether it stays shown
- * over BMW's pop-ups (from a patchd that has it). */
+ * through neither, then the HUD's size, place, whether it stays shown
+ * over BMW's pop-ups and its zoom (each from a patchd that has it). */
 function renderCommands(s) {
     const on = (v) => (v ? '1' : '0');
     const shows = ['cluster', 'hud'].sort((a, b) => s[b] - s[a]);
@@ -355,14 +360,20 @@ function renderCommands(s) {
     if (s.hud_keep_shown === 0 || s.hud_keep_shown === 1) {
         hud.hud_keep_shown = on(s.hud_keep_shown);
     }
+    /* and its zoom, from a patchd that has it */
+    if (typeof s.hud_zoom_pct === 'number') {
+        hud.hud_zoom_pct = String(s.hud_zoom_pct);
+    }
     return shows.map((d) => ({ cmd: d, on: on(s[d]) })).concat([hud]);
 }
 
-/* Whether the render's status shows map settings as patchd keeps them. */
+/* Whether the render's status shows map settings as patchd keeps them (one
+ * that patchd or the render does not have aside). */
 function renderShows(rs, s) {
     return rs.cluster === s.cluster && rs.hud === s.hud && rs.hud_width_pct === s.hud_width_pct &&
         rs.hud_x === s.hud_offset_x && rs.hud_y === s.hud_offset_y &&
-        (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown);
+        (!(s.hud_keep_shown === 0 || s.hud_keep_shown === 1) || rs.hud_keep_shown === undefined || rs.hud_keep_shown === s.hud_keep_shown) &&
+        (typeof s.hud_zoom_pct !== 'number' || rs.hud_zoom_pct === undefined || rs.hud_zoom_pct === s.hud_zoom_pct);
 }
 
 /* After a zoom or turn-card value that waits for the next head-unit start. */
@@ -714,6 +725,8 @@ class WazeClusterControl extends EventEmitter {
     _clearAskedHud() {
         clearTimeout(this._askedHudTimer);
         this._askedHud = null;
+        clearTimeout(this._askedZoomTimer);
+        this._askedZoom = null;
     }
 
     /* ---- where the HUD map is: moved from its centre, in HUD pixels ---- */
@@ -776,6 +789,51 @@ class WazeClusterControl extends EventEmitter {
             const keep = !this.hudKeepShown();
             this._write([[{ cmd: 'hud', hud_keep_shown: keep ? '1' : '0' }, { cmd: 'hud-keep-shown', on: keep ? 1 : 0 }]]);
         }
+    }
+
+    /* ---- the HUD map's zoom ---- */
+    /* The zoom asked, as just asked until the render shows it; null while it has not said. */
+    hudZoom() {
+        if (this._askedZoom != null) {
+            return this._askedZoom;
+        }
+        const v = this.renderStatus && this.renderStatus.hud_zoom_pct;
+        return typeof v === 'number' ? v : null;
+    }
+    /* The text: the zoom the render uses (at most what the box takes), or the one just asked. */
+    hudZoomText() {
+        const asked = this.hudZoom();
+        const used = this.renderStatus && this.renderStatus.hud_zoom_used;
+        const shown = this._askedZoom == null && typeof used === 'number' ? used : asked;
+        return t('Map zoom: {0}', shown == null ? '—' : t('{0} %', shown));
+    }
+    /* The zoom as a slider position, 0 (100 %) to HUD_ZOOM_STEPS (250 %); null while unknown. */
+    hudZoomStep() {
+        const z = this.hudZoom();
+        if (z == null) {
+            return null;
+        }
+        return Math.round((Math.max(HUD_ZOOM_MIN, Math.min(HUD_ZOOM_MAX, z)) - HUD_ZOOM_MIN) / HUD_ZOOM_STEP_PCT);
+    }
+    /* Changes as the size and place do, with a render that has it. */
+    canChangeHudZoom() {
+        return this.canChangeHudSize() && this.hudZoom() !== null;
+    }
+    /* The zoom at a slider position: the render at once, patchd saves it. */
+    setHudZoomStep(step) {
+        if (!Number.isInteger(step) || step < 0 || step > HUD_ZOOM_STEPS || !this.canChangeHudZoom() || step === this.hudZoomStep()) {
+            return;
+        }
+        const pct = HUD_ZOOM_MIN + step * HUD_ZOOM_STEP_PCT;
+        this._askedZoom = pct;
+        clearTimeout(this._askedZoomTimer);
+        this._askedZoomTimer = setTimeout(() => {
+            this._askedZoom = null;
+            this.emit('change');
+        }, HUD_ASKED_MS);
+        this.render.send({ cmd: 'hud', hud_zoom_pct: String(pct) });
+        this.patch.send({ cmd: 'hud-zoom', pct });
+        this.emit('change');
     }
 
     hudPositionText() {
@@ -1306,7 +1364,7 @@ class WazeClusterControl extends EventEmitter {
             this._noteCardAsked(msg);
             this._wake();
             this.emit('change');
-        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(msg.ev)) {
+        } else if (/^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-zoom)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }
@@ -1343,5 +1401,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, renderCommands
+    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, HUD_ZOOM_STEPS, renderCommands
 };
