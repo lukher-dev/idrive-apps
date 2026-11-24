@@ -506,6 +506,16 @@ string and posts it to the phone as a command without waiting for the
 phone's reply, so its result, and the check that throws on an error (Edit 3,
 "Exception risk"), does not depend on the URL.
 
+**The owner's choice.** `plan --eta yes` (the default) plans the edit;
+`--eta no` leaves its sites stock. `patchd` keeps the choice in
+`/var/opt/waze-on-cluster/carplay-eta` (`on` or `off`; on when missing or
+anything else, so a patch from 0.10.4 on, which holds the edit, stays as
+it is), passes it to every plan, its own, an update's `activate` and boot
+recovery's after it put back a patch in the file, and reports it as `eta`
+in its status. The app's **Arrival time on the cluster** checkbox sends
+`{"cmd":"carplay-eta","on":0|1}`: patchd saves the choice and, with the
+patch on, plans it again, which CarPlay runs from its next start.
+
 **Found by** requestStream (Edit 3's "Found by"). Not applicable to a build
 whose name strings include `AlternateDisplays::setShowUiUrl()`: it adds
 carplay.conf's options to the ShowUI URL itself, and `status` shows
@@ -550,11 +560,13 @@ the target holds the patched bytes there. Every mode and both panels apply
 it. An apply over a patch without it adds its sites, and Edit 5's where
 they are stock or hold the URL with ETA. `status` shows `showui: ORIGINAL
 (…)` or `PATCHED (…)`, and `verify` `ShowUI URL stock` or `with ETA`.
-`patchd` reports `mapurl: "eta"` when it is in place; `"no-eta"`, for which
-the app shows `Status: Update needed`, when Edit 5 holds the URL with ETA,
-or one of Edits 5 and 6 is in place and the other stock; `"off"` when both
-are stock, as in a patch of a release without Edit 5, which an update's `activate`
-brings up to date.
+`patchd` reports `mapurl: "eta"` when both are in place and the card is
+chosen on; `"map"` when Edit 5 is in place, Edit 6 stock and the card
+chosen off; `"no-eta"`, for which the app shows `Status: Update needed`,
+when Edit 5 holds the URL with ETA, Edit 6 is in place without Edit 5, or
+Edit 6 differs from the choice; `"off"` when both are stock, as in a patch
+of a release without Edit 5, which an update's `activate` brings up to
+date.
 
 carplay 23.12.3 has `setShowUiUrl`, so the edit does not apply there (nor
 do Edits 2–4, whose sites it lacks). On carplay 21.27.4 `probe` says

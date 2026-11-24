@@ -8,6 +8,10 @@ the card was missing, or in the top-left corner and drawn large. The patch
 tells the iPhone a larger cluster size and gives its cards a taller area;
 an update applies it again, in effect from the next head-unit start.
 
+The arrival-time card on CarPlay's cluster map is now a setting, on by
+default as before: the app's Arrival time on the cluster checkbox turns it
+off.
+
 ## 0.14.28
 
 Android Auto started again after a crash keeps touch and iDrive controller input.

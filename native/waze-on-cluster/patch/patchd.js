@@ -34,6 +34,9 @@
  *                    file); fifo = file:// FIFO sink
  *                  {"cmd":"revert"}
  *                  {"cmd":"aa-apply"} | {"cmd":"aa-revert"}   the Android Auto patch
+ *                  {"cmd":"carplay-eta","on":0|1}  save whether CarPlay's patch asks for
+ *                                   the arrival-time card and, with the patch on,
+ *                                   plan it again
  *                  {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                                   save the choice and, with the patch on,
  *                                   plan it again (one change per DENSITY_SPACING_MS)
@@ -208,6 +211,12 @@ var aapdConf = require('./aapd_conf.js');
 var STATE_DIR = process.env.WOC_STATE_DIR || '/var/opt/waze-on-cluster';
 var AA_DPI_FILE = path.join(STATE_DIR, 'aa-density');
 var AA_CARD_FILE = path.join(STATE_DIR, 'aa-card');
+/* Whether CarPlay's patch asks the phone for the arrival-time card on the
+ * cluster map (the ShowUI URL edit): "on" or "off", kept across updates.
+ * On by default, as every release since 0.10.4 has written or planned the
+ * edit. */
+var CP_ETA_FILE = path.join(STATE_DIR, 'carplay-eta');
+var CP_ETA_DEFAULT = 'on';
 /* With the turn card hidden, the crop waze-on-cluster.service passes to the
  * render (EnvironmentFile): the card's rows grow with the density. The
  * shipped waze-on-cluster.conf holds the crop for the card shown. */
@@ -787,13 +796,16 @@ function editState(text, known) {
     var safeMatch = /res:\s+PATCHED \(IC_HIGH advertises [^,\n]*, safe (\d+x\d+) at (\d+),(\d+)\)/.exec(text);
     var resOriginal = /res:\s+ORIGINAL/.test(text);
     /* The URL edits (map URL, ShowUI URL): 'eta' (the ShowUI URL with
-     * the arrival-time card), 'map' (the map URL alone, on a build
-     * without the ShowUI URL edit), 'no-eta' (either in a form CarPlay's
-     * Patch button replaces or completes), 'off', or null where the
-     * build lacks both or the status says neither. */
+     * the arrival-time card, chosen on), 'map' (the map URL alone: the
+     * card chosen off, or a build without the ShowUI URL edit), 'no-eta'
+     * (either differing from the choice, or in a form CarPlay's Patch
+     * button replaces or completes), 'off', or null where the build lacks
+     * both or the status says neither. */
     var m5 = /^mapurl:\s+(ORIGINAL|PATCHED WITH ETA|PATCHED) /m.exec(text), m6 = /^showui:\s+(ORIGINAL|PATCHED) /m.exec(text);
-    var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null;
-    var mapurl = e5 === 'PATCHED WITH ETA' || (e5 === 'PATCHED' && e6 === 'ORIGINAL') || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'no-eta'
+    var e5 = m5 ? m5[1] : null, e6 = m6 ? m6[1] : null, etaOn = cpEta() === 'on';
+    var mapurl = e5 === 'PATCHED WITH ETA' || (e5 === 'ORIGINAL' && e6 === 'PATCHED') ? 'no-eta'
+        : e5 === 'PATCHED' && e6 === 'PATCHED' ? (etaOn ? 'eta' : 'no-eta')
+        : e5 === 'PATCHED' && e6 === 'ORIGINAL' ? (etaOn ? 'no-eta' : 'map')
         : e6 === 'PATCHED' ? 'eta' : e5 === 'PATCHED' ? 'map' : e5 === 'ORIGINAL' || e6 === 'ORIGINAL' ? 'off' : null;
     var state, mode = null, reason = null;
     var res = resMatch ? resMatch[1] : null;
@@ -1143,6 +1155,12 @@ function codingConflict(coding) {
  * app shows as not supported. */
 function notSupported(why) { return 'not supported on this car (' + why + ')'; }
 
+/* Whether the owner chose the arrival-time card on CarPlay's cluster map, else the default. */
+function cpEta() {
+    var v = (readText(CP_ETA_FILE) || '').trim();
+    return v === 'on' || v === 'off' ? v : CP_ETA_DEFAULT;
+}
+
 /* The density and turn-card setting the owner chose, else the defaults. */
 function aaDensity() {
     var n = parseInt(readText(AA_DPI_FILE), 10);
@@ -1187,7 +1205,7 @@ function status(extra, aaExtra, opts) {
         if (--left) return;
         var cpBusy = busy === 'carplay';
         var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safe, mapurl: st.mapurl,
-                    removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
+                    eta: cpEta(), removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
         if (!cpBusy && st.reason) msg.reason = st.reason;
         if (!cpBusy && st.carplay) msg.carplay = st.carplay;
         if (!cpBusy && st.pending) msg.pending = st.pending;
@@ -1924,14 +1942,23 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
  * with the error in the status, and is tried again at the next head-unit
  * start (its boot step, the watcher) or by its Patch button. */
 
-/* The plan's arguments for the patcher: the panel, the coding it checks
- * and the sink of the mode (avb: the stock sink; udp: the stream sink this
- * tool receives; fifo: the file:// FIFO). */
+/* The plan's arguments for the patcher: the panel, the coding it checks,
+ * the sink of the mode (avb: the stock sink; udp: the stream sink this
+ * tool receives; fifo: the file:// FIFO) and the owner's arrival-time card
+ * choice (withEta). */
 function planArgs(panel, mode) {
     var args = ['--panel', panel, '--coding', CODING];
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
     else if (mode !== 'avb') args.push('--capture', FIFO);
-    return args;
+    return withEta(args);
+}
+
+/* args with --eta set to the owner's choice now: an earlier choice in
+ * them (a plan's record) replaced. */
+function withEta(args) {
+    var out = [];
+    for (var i = 0; i < args.length; i++) { if (args[i] === '--eta') i++; else out.push(args[i]); }
+    return out.concat(['--eta', cpEta() === 'on' ? 'yes' : 'no']);
 }
 
 /* Android Auto's: aapd.conf, the coding and the owner's density and
@@ -2191,7 +2218,7 @@ function inmemHook(which, cb) {
          * enabled plan was made with), with this version's edits. Any build
          * whose sites the patcher finds and verifies is planned, on trial
          * until it ran healthy on this car. */
-        var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;
+        var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? withEta(rec.args) : null;
         inmemApply(CP, keep || planArgs('high', 'avb'), true, function (err, roErr, activation, conflict2, why) {
             if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
             if (conflict2) { out(0, 'carplay left as it is: ' + conflict2, conflict2); return; }
@@ -2644,6 +2671,35 @@ function handle(line, sock) {
                 if (panel !== 'high' && panel !== 'mid') { cb(new Error('panel must be high or mid')); return; }
                 inmemApply(CP, planArgs(panel, mode), false, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
             } : function (cb) { inmemRevert(CP, false, false, cb); });
+    } else if (msg.cmd === 'carplay-eta') {
+        if (msg.on !== 0 && msg.on !== 1) { refuse('on must be 0 or 1'); return; }
+        /* Busy from here on. With the patch on (its plan enabled, or a
+         * patch of ours in the file or waiting for the start) the plan is
+         * made again with the choice, as it was made otherwise, and,
+         * CarPlay running, waits for the next head-unit start; without
+         * one, the choice waits for the next Patch button. */
+        busy = 'carplay';
+        readState(function (st) {
+            try { saveFile(CP_ETA_FILE, (msg.on ? 'on' : 'off') + '\n'); } catch (e) {
+                busy = null;
+                status({ state: 'error', reason: 'saving the choice failed: ' + e.message });
+                quitWhenIdle();
+                return;
+            }
+            log('CarPlay: arrival-time card ' + (msg.on ? 'on' : 'off') + ' chosen');
+            var crec = inmem.readRecord('carplay');
+            if ((crec && crec.enabled === true) || st.state === 'patched' || st.pending === 'apply') {
+                var args = crec && crec.enabled === true && Array.isArray(crec.args) && crec.args.length ? withEta(crec.args)
+                    : planArgs(st.panel || 'high', st.mode === 'udp' ? 'udp' : 'avb');
+                operate('carplay', 'applying', function (cb) {
+                    inmemApply(CP, args, false, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
+                });
+                return;
+            }
+            busy = null;
+            status();
+            quitWhenIdle();
+        });
     } else if (msg.cmd === 'aa-apply') {
         operate('aa', 'applying', aaEnable);
     } else if (msg.cmd === 'aa-revert') {
