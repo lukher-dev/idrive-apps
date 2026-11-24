@@ -15,21 +15,25 @@
  * checkbox, slider and position buttons are greyed until the driver profile
  * is settled (profile_sync.js), and the line under Own settings says when
  * it cannot be read. HUD: HUD map (the map
- * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, the Map size
- * slider, the Map zoom slider, Map position with Move map left, Move map
- * right, Move map up, Move map down and Centre map, then the Hide map behind
- * BMW's speed checkbox (the map hidden in a rectangle of the HUD, where
- * BMW's speed is) and the Speed area row with Move speed area left, right,
- * up and down and Speed area wider, narrower, taller and shorter for its
- * rectangle; the checkboxes, the sliders and the buttons are greyed while
- * the HUD is off or disabled after errors, the speed area's buttons also
- * while it is unticked. CarPlay and Android Auto have the same rows:
- * Status, Patch, Remove patch; CarPlay adds CarPlay Wi-Fi (the band, 5 GHz
- * or 2.4 GHz) and, on 2.4 GHz, the line under it; Android Auto adds Cluster
- * map zoom with Zoom out and Zoom in, and the Hide phone's turn card
- * checkbox. Info rows read "Name: Value"; every on/off setting is a
- * checkbox. One that cannot act now is greyed, and while patchd runs any
- * operation every operation is. Every row stays on the page but five, the
+ * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, then HUD map
+ * settings and Speed area, each opening a page of its own. CarPlay and
+ * Android Auto have the same rows: Status, Patch, Remove patch; CarPlay adds
+ * CarPlay Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line under
+ * it; Android Auto adds Android Auto map, opening its page. Info rows read
+ * "Name: Value"; every on/off setting is a checkbox.
+ *
+ * The settings pages, children of the main page: HUD map settings holds the
+ * Map size and Map zoom sliders and Map position with Move map left, right,
+ * up and down and Centre map. Speed area holds the Hide map behind BMW's
+ * speed checkbox (the map hidden in a rectangle of the HUD, where BMW's
+ * speed is), the Speed area row and Move speed area left, right, up and
+ * down and Speed area wider, narrower, taller and shorter for its
+ * rectangle. The checkboxes, the sliders and the buttons of the HUD are
+ * greyed while the HUD is off or disabled after errors, the speed area's
+ * buttons also while it is unticked. Android Auto map holds Cluster map zoom
+ * with Zoom out and Zoom in, and the Hide phone's turn card checkbox. One
+ * that cannot act now is greyed, and while patchd runs any operation every
+ * operation is. Every row stays on the page but five, the
  * only rows shown and hidden: the line under Own settings while the driver
  * profile cannot be read; CarPlay Wi-Fi while CarPlay runs over Wi-Fi
  * and patchd knows the band, and its line on 2.4 GHz, CarPlay's last two
@@ -59,10 +63,10 @@
  * hide counts only after HIDE_SETTLE_MS. waze_cluster_control.js holds the
  * protocol.
  *
- * Every word on both pages is in the HMI's display language (src/i18n.js),
+ * Every word on every page is in the HMI's display language (src/i18n.js),
  * read from HMIContext at start and on each change, which writes every row
- * again; English until then, and without it. The tile's name and the Logs
- * page's title are string ids the HMI shows itself (the RHMI text files).
+ * again; English until then, and without it. The tile's name and the pages'
+ * titles are string ids the HMI shows itself (the RHMI text files).
  */
 'use strict';
 
@@ -128,6 +132,12 @@ const LOGS_SAVE = 'wocLogsSave';
 const LOGS_STATUS = 'wocLogsStatus';
 const LOGS_QR = 'wocLogsQr';
 const LOGS_URL = 'wocLogsUrl';
+/* The settings pages: the button on the main page that opens each, and its state. */
+const PAGES = {
+    hudMap: { button: 'wocHudMapPage', state: 'ST_OnlineApps_WazeClusterHudMap' },
+    speed: { button: 'wocSpeedPage', state: 'ST_OnlineApps_WazeClusterSpeed' },
+    aa: { button: 'wocAaPage', state: 'ST_OnlineApps_WazeClusterAa' }
+};
 const LOGS_ROW_NAMES = Array.from({ length: LOGS_ROWS }, (_, i) => `wocLogsRow${i + 1}`);
 const ROW_CHARS = 90;
 const PRESS_DEDUPE_MS = 400;
@@ -159,7 +169,7 @@ class WazeClusterApp extends OnlineApp {
         this._lastPress = {};
         this._written = {};
         this._visible = false;
-        this._pages = { main: false, logs: false };
+        this._pages = WazeClusterApp.noPages();
         this._shownPage = 'main';   /* the page last shown, which shows again when the app does */
         this._hideTimer = null;
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
@@ -189,6 +199,11 @@ class WazeClusterApp extends OnlineApp {
                 this._setVisible(false);
             }
         });
+    }
+
+    /* Every page hidden: the main page, Logs and the settings pages. */
+    static noPages() {
+        return Object.assign({ main: false, logs: false }, ...Object.keys(PAGES).map((p) => ({ [p]: false })));
     }
 
     _appInitialized() {
@@ -234,15 +249,17 @@ class WazeClusterApp extends OnlineApp {
         const rhmi = this.rhmiApplication;
         this._state = rhmi.getByName(STATE_NAME);
         this._logsState = rhmi.getByName(LOGS_STATE);
-        if (!this._state || !this._logsState) {
-            return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
+        this._pageStates = {};
+        Object.keys(PAGES).forEach((p) => { this._pageStates[p] = rhmi.getByName(PAGES[p].state); });
+        if (!this._state || !this._logsState || Object.values(this._pageStates).some((st) => !st)) {
+            return Promise.reject(new Error(`uiDescription has no ${STATE_NAME}, ${LOGS_STATE} or a settings page`));
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME,
             HUD_ZOOM_NAME, HUD_POS_NAME, HUD_CLEAR_NAME, HUD_CLEAR_RECT_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), Object.values(HUD_CLEAR_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
-                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
+                LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES, Object.values(PAGES).map((p) => p.button));
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
@@ -314,8 +331,10 @@ class WazeClusterApp extends OnlineApp {
         Object.keys(HUD_CLEAR_NAMES).forEach((dir) => this._bind(HUD_CLEAR_NAMES[dir], () => this._control.adjustHudClear(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
         this._bind(CAPTURE_NAME, () => this._control.capture());
-        this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
-            .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
+        const open = (state) => Promise.resolve(rhmi.openState(state))
+            .catch((err) => logger.warn(`openState ${state} failed: ${err && err.message}`));
+        this._bind(LOGS_NAME, () => open(LOGS_STATE));
+        Object.values(PAGES).forEach((p) => this._bind(p.button, () => open(p.state)));
         this._bind(LOGS_SAVE, () => this._logs.save());
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which keeps a press delivered twice to one.
@@ -348,6 +367,7 @@ class WazeClusterApp extends OnlineApp {
         });
         this._state.on('visible', (event) => this._pageVisible('main', isTrue(event && event.visible)));
         this._logsState.on('visible', (event) => this._pageVisible('logs', isTrue(event && event.visible)));
+        Object.keys(PAGES).forEach((p) => this._pageStates[p].on('visible', (event) => this._pageVisible(p, isTrue(event && event.visible))));
         this._removeStaleQr();
         const waitLang = langReady ? Promise.race([langReady, new Promise((resolve) => {
             const tm = setTimeout(resolve, LANG_INIT_WAIT_MS);
@@ -355,7 +375,8 @@ class WazeClusterApp extends OnlineApp {
                 tm.unref();
             }
         })]) : Promise.resolve();
-        return Promise.all([this._state.updateResources(), this._logsState.updateResources(), waitLang]).then(() => {
+        const pages = [this._state, this._logsState].concat(Object.values(this._pageStates));
+        return Promise.all(pages.map((st) => st.updateResources()).concat([waitLang])).then(() => {
             logger.info(`page ready: ${names.length} components found`);
             this._rhmiReady = true;
             this._render();
@@ -447,7 +468,7 @@ class WazeClusterApp extends OnlineApp {
         /* the tile opens the main page, whichever page the app was left on;
          * its stack change may have come first and opened the Logs page's socket */
         this._shownPage = 'main';
-        this._pages.logs = false;
+        Object.keys(this._pages).filter((p) => p !== 'main').forEach((p) => { this._pages[p] = false; });
         this._logs.close();
         this._setVisible(true);
         return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
@@ -456,7 +477,7 @@ class WazeClusterApp extends OnlineApp {
 
     /* ---- visibility ---- */
     /* One page shown or hidden. The logs socket follows the Logs page; the
-     * app counts as hidden once neither page has shown for HIDE_SETTLE_MS. */
+     * app counts as hidden once no page has shown for HIDE_SETTLE_MS. */
     _pageVisible(page, visible) {
         if (this._shutdownPromise) {
             return;
@@ -479,10 +500,11 @@ class WazeClusterApp extends OnlineApp {
             const wasVisible = this._visible;
             this._sawForeground = true;
             this._setVisible(true);
-            if (this._control.connectedPatch() && !this._profiles.loading() && (page === 'main' || !wasVisible)) {
+            /* the main page and the settings pages show the profile's settings; Logs, only once the app was hidden */
+            if (this._control.connectedPatch() && !this._profiles.loading() && (page !== 'logs' || !wasVisible)) {
                 this._profiles.load();
             }
-        } else if (!this._pages.main && !this._pages.logs) {
+        } else if (!Object.values(this._pages).some(Boolean)) {
             this._hideTimer = setTimeout(() => {
                 this._hideTimer = null;
                 this._setVisible(false);
@@ -492,7 +514,7 @@ class WazeClusterApp extends OnlineApp {
 
     _setVisible(visible) {
         if (!visible) {
-            this._pages = { main: false, logs: false };
+            this._pages = WazeClusterApp.noPages();
             this._logs.close();
         }
         if (this._shutdownPromise || this._visible === visible) {
@@ -596,7 +618,8 @@ class WazeClusterApp extends OnlineApp {
             [HUD_CLEAR_NAMES.up, t('Move speed area up')], [HUD_CLEAR_NAMES.down, t('Move speed area down')],
             [HUD_CLEAR_NAMES.wider, t('Speed area wider')], [HUD_CLEAR_NAMES.narrower, t('Speed area narrower')],
             [HUD_CLEAR_NAMES.taller, t('Speed area taller')], [HUD_CLEAR_NAMES.shorter, t('Speed area shorter')],
-            [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
+            [RESTART_NAME, t('Restart head unit')], [PAGES.hudMap.button, t('HUD map settings')], [PAGES.speed.button, t('Speed area')],
+            [PAGES.aa.button, t('Android Auto map')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
         this._write(AA_STATUS_NAME, c.aaStatusText());

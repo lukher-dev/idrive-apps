@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The main page is shorter: HUD map settings, Speed area and Android Auto map
+each open a page of their own with the rows that were on the main page.
+
 Map zoom, a slider in HUD: 100 to 250 %, a closer part of the map on the
 HUD. 100 % (the default) shows the whole map as before. The map is never
 scaled up, so a wide HUD map takes less zoom; the row shows the zoom in use.
