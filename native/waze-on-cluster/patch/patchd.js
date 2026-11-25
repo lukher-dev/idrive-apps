@@ -36,7 +36,8 @@
  *                  {"cmd":"aa-apply"} | {"cmd":"aa-revert"}   the Android Auto patch
  *                  {"cmd":"carplay-eta","on":0|1}  save whether CarPlay's patch asks for
  *                                   the arrival-time card and, with the patch on,
- *                                   plan it again
+ *                                   plan it again for the next head-unit start
+ *                                   (carplay is not restarted for it)
  *                  {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                                   save the choice and, with the patch on,
  *                                   plan it again (one change per DENSITY_SPACING_MS)
@@ -145,7 +146,9 @@
  *                  {"ev":"refused","cmd":...,"reason":...}   to the asker: a command
  *                                   not taken (another operation runs, the
  *                                   spacing between changes, a bad value, an
- *                                   apply on a head unit that refuses it)
+ *                                   apply or carplay-eta on a head unit that
+ *                                   refuses it, a choice over a conflict the
+ *                                   Patch button is refused for)
  *                  {"ev":"log","line":...}   the backlog on connect, then each new line
  *
  * Install-time activation (the deploy tool's activate and deactivate hooks,
@@ -2007,9 +2010,22 @@ function planFailed(t, args, why) {
 /* The state read of t, fresh: one that starts after this call. */
 function readFresh(t, cb) { if (t === AA) readAaState(cb, true); else readState(cb); }
 
+/* Why inmemApply leaves t's files as they are (st, their state read): the
+ * patcher does not know them, they hold another change besides our earlier
+ * patch, that patch has no backup of ours to trust, or something else
+ * modified them; else null. */
+function applyConflict(t, st) {
+    var ours = st.ours || st.restorable;
+    return !st.known ? st.conflict || 'not patchable'
+        : st.foreign ? t.name + ' holds another change besides our earlier patch'
+        : ours && !st.restorable ? 'our earlier patch in ' + t.name + ' cannot be put back (no backup of ours to trust)'
+        : !ours && !st.backup && st.conflict === t.modified ? st.conflict : null;
+}
+
 /* Applies t's patch in memory, the one way this version patches:
  *   1. files another tool changed besides our edits, or that the patcher
- *      cannot read, are left as they are: a conflict, nothing armed;
+ *      cannot read, are left as they are: a conflict, nothing armed
+ *      (applyConflict);
  *   2. a patch an earlier release wrote to the files is put back to stock
  *      (our verified backups or the files' own shipped content), and our
  *      backups go;
@@ -2025,11 +2041,9 @@ function inmemApply(t, args, noRestart, done, run, preSt) {
     invalidateStatusCache(t);
     (preSt ? function (cb) { cb(preSt); } : function (cb) { readFresh(t, cb); })(function (st) {
         if (t === AA && st.state === 'absent') { done(null, null, null, st.conflict); return; }
-        if (!st.known) { done(null, null, null, st.conflict || 'not patchable'); return; }
-        if (st.foreign) { done(null, null, null, t.name + ' holds another change besides our earlier patch'); return; }
+        var conflict = applyConflict(t, st);
+        if (conflict) { done(null, null, null, conflict); return; }
         var ours = st.ours || st.restorable;
-        if (ours && !st.restorable) { done(null, null, null, 'our earlier patch in ' + t.name + ' cannot be put back (no backup of ours to trust)'); return; }
-        if (!ours && !st.backup && st.conflict === t.modified) { done(null, null, null, st.conflict); return; }
         /* What an earlier patch ran: its bytes and its record, so a carplay
          * patch that ran these very bytes healthy here keeps its proven
          * state. */
@@ -2659,7 +2673,7 @@ function handle(line, sock) {
         return;
     }
 
-    var hu = (msg.cmd === 'apply' || msg.cmd === 'aa-apply') && headUnit.refused();
+    var hu = (msg.cmd === 'apply' || msg.cmd === 'aa-apply' || msg.cmd === 'carplay-eta') && headUnit.refused();
     if (hu) { log(msg.cmd + ' refused: ' + hu); refuse(hu); return; }
     if (/^(aa-)?(apply|revert)$/.test(msg.cmd) && headUnit.variant() === 'HIGHF') highfMark(/^aa-/.test(msg.cmd) ? AA : CP, 'user');
 
@@ -2673,13 +2687,19 @@ function handle(line, sock) {
             } : function (cb) { inmemRevert(CP, false, false, cb); });
     } else if (msg.cmd === 'carplay-eta') {
         if (msg.on !== 0 && msg.on !== 1) { refuse('on must be 0 or 1'); return; }
-        /* Busy from here on. With the patch on (its plan enabled, or a
-         * patch of ours in the file or waiting for the start) the plan is
-         * made again with the choice, as it was made otherwise, and,
-         * CarPlay running, waits for the next head-unit start; without
-         * one, the choice waits for the next Patch button. */
+        /* Busy from here on. A conflict the Patch button is refused for
+         * (applyConflict) refuses the choice too, before it is saved. With
+         * the patch on (its plan enabled, or a patch of ours in the file or
+         * waiting for the start) the plan is made again with the choice, as
+         * it was made otherwise, and waits for the next head-unit start:
+         * CarPlay is never restarted for it (noRestart), as a restart ends
+         * its audio and navigation. Without one, the choice waits for the
+         * next Patch button. */
         busy = 'carplay';
         readState(function (st) {
+            function idle() { busy = null; status(); quitWhenIdle(); }
+            var conflict = applyConflict(CP, st);
+            if (conflict) { refuse(conflict); idle(); return; }
             try { saveFile(CP_ETA_FILE, (msg.on ? 'on' : 'off') + '\n'); } catch (e) {
                 busy = null;
                 status({ state: 'error', reason: 'saving the choice failed: ' + e.message });
@@ -2689,16 +2709,18 @@ function handle(line, sock) {
             log('CarPlay: arrival-time card ' + (msg.on ? 'on' : 'off') + ' chosen');
             var crec = inmem.readRecord('carplay');
             if ((crec && crec.enabled === true) || st.state === 'patched' || st.pending === 'apply') {
+                /* Without a record to take them from (a patch an earlier
+                 * release wrote to the file), the Patch button's arguments
+                 * for the panel it runs, and the udp sink in udp mode; any
+                 * other mode gets the stock AVB sink, inmemHook's default. */
                 var args = crec && crec.enabled === true && Array.isArray(crec.args) && crec.args.length ? withEta(crec.args)
                     : planArgs(st.panel || 'high', st.mode === 'udp' ? 'udp' : 'avb');
                 operate('carplay', 'applying', function (cb) {
-                    inmemApply(CP, args, false, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
+                    inmemApply(CP, args, true, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
                 });
                 return;
             }
-            busy = null;
-            status();
-            quitWhenIdle();
+            idle();
         });
     } else if (msg.cmd === 'aa-apply') {
         operate('aa', 'applying', aaEnable);

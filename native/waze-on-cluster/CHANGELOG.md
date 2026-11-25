@@ -10,7 +10,8 @@ an update applies it again, in effect from the next head-unit start.
 
 The arrival-time card on CarPlay's cluster map is now a setting, on by
 default as before: the app's Arrival time on the cluster checkbox turns it
-off.
+off. A change waits for the next head-unit start; CarPlay keeps running
+until then, so audio and navigation are not cut.
 
 ## 0.14.28
 

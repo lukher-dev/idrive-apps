@@ -513,8 +513,19 @@ anything else, so a patch from 0.10.4 on, which holds the edit, stays as
 it is), passes it to every plan, its own, an update's `activate` and boot
 recovery's after it put back a patch in the file, and reports it as `eta`
 in its status. The app's **Arrival time on the cluster** checkbox sends
-`{"cmd":"carplay-eta","on":0|1}`: patchd saves the choice and, with the
-patch on, plans it again, which CarPlay runs from its next start.
+`{"cmd":"carplay-eta","on":0|1}`. patchd refuses it, with nothing saved,
+where it refuses CarPlay's Patch button: on a head unit that refuses our
+parts, and for a carplay the patcher does not know or another tool
+changed. Otherwise it saves the choice and, with the patch on, plans it
+again with the arguments in the plan's record (without one, the Patch
+button's), their `--eta` replaced.
+CarPlay is never restarted for it, not even where patchd may restart it:
+the new plan waits for the next head-unit start (`Patched after
+restart`). A change that makes the plan differ puts it on trial again,
+like any new plan: `proven` holds only
+for the plan it was recorded with (its SHA-256, `inmem.js`), so boot
+recovery counts the new plan from nothing, at the threshold of a patch on
+trial, until it runs healthy. Changing the choice back is a new plan too.
 
 **Found by** requestStream (Edit 3's "Found by"). Not applicable to a build
 whose name strings include `AlternateDisplays::setShowUiUrl()`: it adds
@@ -857,8 +868,9 @@ loader honours the preload; the library and plan are world-readable.
 **Activation.** A change of the patch in memory takes effect when carplay
 next starts. `patchd` restarts carplay itself where it may (above,
 "Activation": SIGKILL with the run recorded, then start), so CarPlay's
-Patch and Remove patch buttons need no head-unit start there. Install and
-removal never restart it.
+Patch and Remove patch buttons need no head-unit start there. Install,
+removal and a change of the arrival-time card (Edit 6, "The owner's
+choice") never restart it.
 
 | On disk before the install | `activate` | Head-unit starts to get the map |
 |---|---|---|
@@ -1132,6 +1144,16 @@ release reads. A release that reads no record finds no patch to arm, the
 service runs as it ships, its status reads it not patched, and its
 `activate` plans its own patch over the same record and plan files
 (`rollback_test.js`).
+
+**The arrival-time card.** No earlier release reads `carplay-eta`. From
+0.10.4 on each writes or plans Edit 6 wherever the build has its sites,
+so after a rollback to one of them the card is back, whatever the owner
+chose. A release from 0.11.0 to 0.14.28 that meets this version's record
+(the cases left open above) plans again with the record's arguments,
+`--eta no` included: its patcher takes `--eta` and its value as positional
+arguments after `plan` and ignores them, so that plan holds Edit 6 too.
+The choice stays in the file, and this version, installed again, plans
+with it.
 
 **Android Auto.** Every release from 0.8.0 to 0.12.1 writes its Android
 Auto patch to aapd and aapd.conf, with backups; 0.8.0–0.10.10 the

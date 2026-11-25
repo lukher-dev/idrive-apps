@@ -588,12 +588,13 @@ function restorePlan(target, cur, c) {
 
 /* The edited image of `buf` (classified as `c`; `orig`, the pristine
  * original of its build, whose stock geometry `--res stock` and the mid
- * panel write back, and whose ShowUI URL sites `eta` 'no' leaves):
- * { out, changed (what each changed region is for), writes ({ mapurl,
- * showui, res }: what the edit leaves written), wrong (why the edited
- * image does not read as exactly the requested state, at the same sites,
- * changed only in the edit regions; null when it does) }. The in-memory
- * plan (plan) comes from here. */
+ * panel write back): { out, changed (what each changed region is for),
+ * writes ({ mapurl, showui, res }: what the edit leaves written), wrong (why
+ * the edited image does not read as exactly the requested state, at the
+ * same sites, changed only in the edit regions; null when it does) }. The
+ * in-memory plan (plan) comes from here, from the pristine build (buf is
+ * orig), so `eta` 'no' leaves the ShowUI URL sites as buf holds them:
+ * stock, which `wrong` checks. */
 function edited(buf, c, orig, panel, sinkUrl, wantRes, eta) {
     var slotLen = locator.SINK_STOCK.length;
     var loc = c.loc, out = Buffer.from(buf), changed = [];
@@ -635,7 +636,6 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes, eta) {
     var writes = { mapurl: c.mapurl.state !== 'absent', showui: c.showui.state !== 'absent' && eta !== 'no', res: wantRes };
     if (writes.mapurl) c.mapurl.sites.forEach(function (s) { put('map URL -> ' + MAP_URL, s[0], Buffer.from(s[1], 'hex')); });
     if (writes.showui) c.showui.sites.forEach(function (s) { put('ShowUI URL -> ' + SHOWUI_URL, s[0], Buffer.from(s[1], 'hex')); });
-    else if (c.showui.sites) c.showui.sites.forEach(function (s) { put('ShowUI URL -> stock', s[0], orig.slice(s[0], s[0] + s[1].length / 2)); });
 
 
     /* The edited image must read as exactly the requested state, at the same
