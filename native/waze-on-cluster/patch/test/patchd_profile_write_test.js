@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* patchd's map settings written for a driver profile: a cluster, hud,
- * hud-size, hud-pos or hud-keep-shown command that names the profile and set
- * the app's page showed ("profile", "own") is saved into those settings
- * only. A write for a profile other than the one in effect, before any
+ * hud-size, hud-pos, hud-keep-shown, hud-zoom, hud-clear or hud-clear-rect
+ * command that names the profile and set the app's page showed ("profile",
+ * "own") is saved into those settings only. A write for a profile other than the one in effect, before any
  * profile is told since the start, for the own settings while the shared
  * ones are in effect or the other way round, is refused: nothing saved in
  * any profile's settings, the shared ones or map.state.conf, and the reply
@@ -292,6 +292,10 @@ function threeSets(active) {
     r = await ask({ cmd: 'hud-size', hud_width_pct: 30 });
     ok('no driver with own settings: said in the status; a write without "profile" saved', st.own_settings === false && r.ok &&
         r.settings.hud_width_pct === 30 && await when(function () { return state().hud_width_pct === 30; }), JSON.stringify(r));
+    var replies = await askAll([{ cmd: 'hud-zoom', pct: 200 }, { cmd: 'hud-clear', on: 1 }, { cmd: 'hud-clear-rect', x: 10, y: 20, w: 300, h: 100 }]);
+    ok('no driver with own settings: the zoom and the speed area without "profile" saved too', replies.every(function (x) { return x.ok; }) &&
+        await when(function () { var t = state(); return t.hud_zoom_pct === 200 && t.hud_clear === 1 && t.hud_clear_x === 10 && t.hud_clear_h === 100; }),
+        JSON.stringify(replies));
     await ask({ cmd: 'profile', id: A });
     var told = statusNext();
     r = await ask({ cmd: 'profile-own', id: A, on: 1 });
@@ -310,6 +314,57 @@ function threeSets(active) {
     r = await ask({ cmd: 'profile', id: A });
     ok('then another driver: that driver\'s stored settings in effect, every set kept', r.ok && r.own && same(r.settings, OWN_A) &&
         await when(function () { pf = profiles(); return same(pf.own[A], OWN_A) && same(pf.own[B], OWN_B) && same(pf.shared, SHARED); }));
+    await stop();
+
+    /* The HUD map's zoom, its speed area and a size past 100 %: written for
+     * a driver profile as the other map settings are; a refusal's settings
+     * and a switch's carry them. */
+    var OWN_A2 = Object.assign(settings(0, 1, 135, 0, 0), { hud_zoom_pct: 180, hud_clear: 1, hud_clear_x: 120, hud_clear_y: 300,
+        hud_clear_w: 200, hud_clear_h: 80 });
+    var OWN_B2 = Object.assign(settings(1, 1, 40, 10, 0), { hud_zoom_pct: 120 });
+    var own2 = {};
+    own2[A] = OWN_A2;
+    own2[B] = OWN_B2;
+    fs.writeFileSync(PROFILES, JSON.stringify({ shared: SHARED, own: own2, active: B }) + '\n');
+    fs.writeFileSync(STATE, stateText(full(OWN_B2)));
+    await start();
+    await ask({ cmd: 'profile', id: B });
+    var LATER_WRITES = [{ cmd: 'hud-zoom', pct: 150 }, { cmd: 'hud-clear', on: 1 }, { cmd: 'hud-clear-rect', x: 0, y: 0, w: 100, h: 50 },
+        { cmd: 'hud-size', hud_width_pct: 120 }];
+    before = files();
+    refused = [];
+    for (i = 0; i < LATER_WRITES.length; i++) refused.push(await ask(Object.assign({ profile: A, own: 1 }, LATER_WRITES[i])));
+    for (i = 0; i < LATER_WRITES.length; i++) refused.push(await ask(Object.assign({ profile: B, own: 0 }, LATER_WRITES[i])));
+    for (i = 0; i < LATER_WRITES.length; i++) refused.push(await ask(LATER_WRITES[i]));
+    await saved();
+    ok('B in effect: the zoom, the speed area and a size past 100 % written for A, for B\'s shared settings or without "profile": refused, ' +
+        'nothing saved', refused.every(function (x) { return x.ok === false && x.refused === 'profile'; }) && files() === before,
+        JSON.stringify(refused.filter(function (x) { return x.ok !== false; })));
+    ok('their refusals carry B\'s settings in effect, its zoom and speed area with them', refused.every(function (x) {
+        return x.settings && same(x.settings, OWN_B2) && x.settings.hud_zoom_pct === 120 && x.settings.hud_clear_w === 250;
+    }), JSON.stringify(refused[0]));
+    replies = [];
+    for (i = 0; i < LATER_WRITES.length; i++) replies.push(await ask(Object.assign({ profile: B, own: 1 }, LATER_WRITES[i])));
+    var B_NOW = Object.assign({}, OWN_B2, { hud_zoom_pct: 150, hud_clear: 1, hud_clear_x: 0, hud_clear_y: 0, hud_clear_w: 100, hud_clear_h: 50,
+        hud_width_pct: 120 });
+    ok('written for B\'s own settings while B is in effect: saved into B\'s and map.state.conf only', replies.every(function (x) { return x.ok; }) &&
+        await when(function () {
+            pf = profiles();
+            return same(pf.own[B], B_NOW) && same(pf.own[A], OWN_A2) && same(pf.shared, SHARED) && sameKeys(state(), B_NOW);
+        }), JSON.stringify(profiles()));
+    ok('the last one\'s reply carries the settings in effect, every write in them', same(replies[replies.length - 1].settings, B_NOW),
+        JSON.stringify(replies[replies.length - 1]));
+    r = await ask({ cmd: 'profile', id: A });
+    ok('then A: its zoom, speed area and 135 % in effect, in the reply and map.state.conf', r.ok && r.own && r.changed &&
+        same(r.settings, OWN_A2) && await when(function () { return sameKeys(state(), OWN_A2); }), JSON.stringify(r));
+    before = files();
+    r = await ask({ cmd: 'hud-clear-rect', x: 300, y: 300, w: 100, h: 100, profile: B, own: 1 });
+    await saved();
+    ok('A in effect: a speed area B\'s page made refused, A\'s settings in the reply, nothing saved', r.ok === false && r.refused === 'profile' &&
+        same(r.settings, OWN_A2) && files() === before, JSON.stringify(r));
+    r = await ask({ cmd: 'profile', id: B });
+    ok('back to B: its zoom and speed area as written', r.ok && r.own && same(r.settings, B_NOW) &&
+        await when(function () { return sameKeys(state(), B_NOW); }), JSON.stringify(r));
     await stop();
 })().catch(function (e) {
     ok('no error: ' + e.message, false);

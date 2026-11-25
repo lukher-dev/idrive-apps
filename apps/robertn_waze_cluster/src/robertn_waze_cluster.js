@@ -12,9 +12,12 @@
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
  * flip it), Logs. While any driver has own settings, Show on and the HUD's
- * checkbox, slider and position buttons are greyed until the driver profile
- * is settled (profile_sync.js), and the line under Own settings says when
- * it cannot be read. HUD: HUD map (the map
+ * settings (Keep HUD map over BMW's pop-ups and the rows of HUD map settings
+ * and Speed area) are greyed until the driver profile is settled
+ * (profile_sync.js), and the line under Own settings says when it cannot be
+ * read. Each settings page loads the stored settings of the driver profile
+ * in effect when it shows, as the main page does: until then those rows show
+ * nothing and are greyed. HUD: HUD map (the map
  * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, then HUD map
  * settings and Speed area, each opening a page of its own. CarPlay and
  * Android Auto have the same rows: Status, Patch, Remove patch; CarPlay adds
@@ -477,7 +480,11 @@ class WazeClusterApp extends OnlineApp {
 
     /* ---- visibility ---- */
     /* One page shown or hidden. The logs socket follows the Logs page; the
-     * app counts as hidden once no page has shown for HIDE_SETTLE_MS. */
+     * app counts as hidden once no page has shown for HIDE_SETTLE_MS. The
+     * main page and each settings page load the driver profile's settings
+     * as they show (profile_sync.js load), Logs only once the app was
+     * hidden: the HMI does not say whether a settings page came from the
+     * main page or back in focus after the driver changed elsewhere. */
     _pageVisible(page, visible) {
         if (this._shutdownPromise) {
             return;

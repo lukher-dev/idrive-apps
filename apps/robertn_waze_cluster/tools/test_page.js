@@ -49,7 +49,11 @@
  * button pressed sends nothing. The settings pages, HUD map settings, Speed
  * area and Android Auto map: children of the main page, each opened by its
  * button, with its title and rows; moving there and back keeps the app shown
- * and its sockets open, whichever page the HMI shows first. The Logs
+ * and its sockets open, whichever page the HMI shows first; each shown,
+ * opened or back in focus after a driver change, loads the stored settings
+ * of the driver profile in effect, the HUD rows showing nothing and greyed
+ * until then; the zoom and the speed area written for the driver profile
+ * and settings the page showed. The Logs
  * page: Start capture and the Capture row on it; Logs opens it (a child of the
  * main page), moving there keeps the app shown and its sockets open, it
  * holds the logs socket while shown; Save logs saves once and lists the
@@ -604,6 +608,8 @@ async function main() {
         await until('zoomed', () => render.hudZoom === 110 && zoom.text === 'Map zoom: 110 %' && zoom.cells['0:Value'] === 1);
         assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_zoom_pct: '110' }], 'one command to the render');
         await until('the zoom saved', () => patch.received.some((m) => m.cmd === 'hud-zoom' && m.pct === 110) && patch.map.hud_zoom_pct === 110);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'hud-zoom').slice(-1), [{ cmd: 'hud-zoom', pct: 110, profile: GUEST, own: 0 }],
+            'the zoom written for the driver profile and the settings the page showed');
         render.hudZoomCap = 105;
         render.announce(render.state, render.reason);
         await until('the zoom the box takes shown, the slider where it was asked', () => zoom.text === 'Map zoom: 105 %' &&
@@ -629,6 +635,10 @@ async function main() {
         await until('moved', () => clearRect.text === 'Speed area: 250x90 at 120,320' && render.hudClearRect[0] === 120);
         byName.wocHudClearWider.emit('action');
         await until('wider', () => clearRect.text === 'Speed area: 260x90 at 120,320' && patch.map.hud_clear_w === 260);
+        assert.deepStrictEqual(patch.received.filter((m) => /^hud-clear/.test(m.cmd)).slice(-3), [{ cmd: 'hud-clear', on: 1, profile: GUEST, own: 0 },
+            { cmd: 'hud-clear-rect', x: 120, y: 320, w: 250, h: 90, profile: GUEST, own: 0 },
+            { cmd: 'hud-clear-rect', x: 120, y: 320, w: 260, h: 90, profile: GUEST, own: 0 }],
+            'the speed area written for the driver profile and the settings the page showed');
         assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_clear_x: '120', hud_clear_y: '320', hud_clear_w: '250', hud_clear_h: '90' },
             { cmd: 'hud', hud_clear_x: '120', hud_clear_y: '320', hud_clear_w: '260', hud_clear_h: '90' }], 'one command to the render a press');
         await sleep(450);   /* Move speed area left was pressed above: past PRESS_DEDUPE_MS */
@@ -918,6 +928,78 @@ async function main() {
             await until('shown again', () => patch._clients.size === 1);
             console.log('ok   HUD map settings, Speed area and Android Auto map open their pages; moving there and back keeps the app shown ' +
                 'and its sockets open; leaving from one hides it');
+        }
+
+        /* ---- a settings page shows the stored settings of the driver profile in effect, as the main page does: each
+         * time it shows (opened from the main page, back in focus) it loads them, its HUD rows showing nothing and
+         * greyed until then ---- */
+        {
+            const home = byName.ST_OnlineApps_WazeCluster;
+            const hudPage = byName.ST_OnlineApps_WazeClusterHudMap, speedPage = byName.ST_OnlineApps_WazeClusterSpeed;
+            const aaPage = byName.ST_OnlineApps_WazeClusterAa;
+            const zoom = byName.wocHudZoom, clear = byName.wocHudClear, clearRect = byName.wocHudClearRect, pos = byName.wocHudPos;
+            const control = OnlineApp.instance._control;
+            const A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000000000002';
+            /* B keeps its own: the HUD alone at 135 %, zoomed to 160 %, hidden behind the speed in 240x80 at 100,300 */
+            patch.own[B] = { cluster: 0, hud: 1, hud_width_pct: 135, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, hud_zoom_pct: 160,
+                hud_clear: 1, hud_clear_x: 100, hud_clear_y: 300, hud_clear_w: 240, hud_clear_h: 80 };
+            patch._broadcast(patch._status());
+            await until('A settled, own settings said', () => sync.profile === A && sync.settled() && control.ownSettings === true &&
+                clearRect.text === 'Speed area: 250x90 at 110,320');
+            sync._pollMs = 600000;
+            await until('no read on its way', () => !sync._polling);
+            clearTimeout(sync._timer);
+            const loadingRows = () => [size.text, zoom.text, pos.text, clearRect.text, zoom.enabled, clear.enabled, clear.selected];
+            const NOTHING = ['Map size: \u2014', 'Map zoom: \u2014', 'Map position: \u2014', 'Speed area: \u2014', false, false, false];
+            /* opened from the main page: the Speed area page loads */
+            patch.profileDelayMs = 300;
+            let asked = patch.count('profile');
+            byName.wocSpeedPage.emit('action');
+            speedPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the Speed area page loads', () => sync.loading() && patch.count('profile') > asked);
+            await sleep(50);
+            assert.deepStrictEqual(loadingRows(), NOTHING, 'loading: the HUD rows show nothing, greyed');
+            await until('loaded: A\'s settings', () => !sync.loading() && clearRect.text === 'Speed area: 250x90 at 110,320');
+            /* left from the HUD map settings page, the driver changed in the background, back in focus there */
+            speedPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            await until('the main page loaded', () => !sync.loading());
+            byName.wocHudMapPage.emit('action');
+            hudPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the HUD map settings page loaded', () => !sync.loading() && sync.settled());
+            const inactiveBefore = inactiveReports;
+            hudPage.emit('visible', { visible: false });
+            await until('hidden', () => inactiveReports === inactiveBefore + 1 && patch._clients.size === 0);
+            sessionUser = B;
+            const t0 = Date.now();
+            hudPage.emit('visible', { visible: true });
+            await until('loading', () => sync.loading());
+            await sleep(50);
+            assert.deepStrictEqual(loadingRows(), NOTHING, 'loading: the HUD rows show nothing, greyed');
+            await until('B\'s stored settings on the render and the page', () => sync.profile === B && !sync.loading() && render.hudZoom === 160 &&
+                render.hudWidth === 135 && render.hudClear === 1 && size.text === 'Map size: 135 %' && zoom.text === 'Map zoom: 160 %' &&
+                zoom.enabled === true && clear.selected === true && clear.enabled === true && clearRect.text === 'Speed area: 240x80 at 100,300');
+            assert(Date.now() - t0 < 1500, `at once, not at a poll: ${Date.now() - t0} ms`);
+            /* the Android Auto map page holds no map setting; it loads too */
+            patch.profileDelayMs = 0;
+            hudPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            await until('the main page loaded', () => !sync.loading());
+            asked = patch.count('profile');
+            byName.wocAaPage.emit('action');
+            aaPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the Android Auto map page loads too', () => patch.count('profile') > asked && !sync.loading());
+            aaPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            sessionUser = A;
+            sync._pollMs = 20;
+            sync.load();
+            await until('A again', () => sync.profile === A && !sync.loading());
+            console.log('ok   each settings page loads the stored settings of the driver profile in effect when it shows, opened or back in ' +
+                'focus; its HUD rows show nothing and are greyed until then');
         }
 
         /* ---- the Logs page ---- */

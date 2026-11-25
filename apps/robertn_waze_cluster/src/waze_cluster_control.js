@@ -490,6 +490,8 @@ class WazeClusterControl extends EventEmitter {
         this._clearAskedHud();
         clearTimeout(this._askedPosTimer);
         this._askedPos = null;
+        clearTimeout(this._askedClearTimer);
+        this._askedClear = null;
     }
 
     /* The render to the map settings stored for the driver profile in
@@ -534,7 +536,7 @@ class WazeClusterControl extends EventEmitter {
         }
         this._stored = null;
         const s = st.settings;
-        const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos;
+        const asked = !!this._askedShownOn || this._askedHud != null || !!this._askedPos || this._askedZoom != null || !!this._askedClear;
         if (asked && !st.moved) {
             this._storedShown(null, true);
             return;
@@ -811,8 +813,11 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* ---- the HUD map's zoom ---- */
-    /* The zoom asked, as just asked until the render shows it; null while it has not said. */
+    /* The zoom asked, as just asked until the render shows it; null while it has not said or the page loads. */
     hudZoom() {
+        if (this._loading()) {
+            return null;
+        }
         if (this._askedZoom != null) {
             return this._askedZoom;
         }
@@ -823,7 +828,7 @@ class WazeClusterControl extends EventEmitter {
     hudZoomText() {
         const asked = this.hudZoom();
         const used = this.renderStatus && this.renderStatus.hud_zoom_used;
-        const shown = this._askedZoom == null && typeof used === 'number' ? used : asked;
+        const shown = asked != null && this._askedZoom == null && typeof used === 'number' ? used : asked;
         return t('Map zoom: {0}', shown == null ? '—' : t('{0} %', shown));
     }
     /* The zoom as a slider position, 0 (100 %) to HUD_ZOOM_STEPS (250 %); null while unknown. */
@@ -838,7 +843,8 @@ class WazeClusterControl extends EventEmitter {
     canChangeHudZoom() {
         return this.canChangeHudSize() && this.hudZoom() !== null;
     }
-    /* The zoom at a slider position: the render at once, patchd saves it. */
+    /* The zoom at a slider position: the render at once, patchd saves it for the driver profile's settings in
+     * effect. */
     setHudZoomStep(step) {
         if (!Number.isInteger(step) || step < 0 || step > HUD_ZOOM_STEPS || !this.canChangeHudZoom() || step === this.hudZoomStep()) {
             return;
@@ -850,14 +856,16 @@ class WazeClusterControl extends EventEmitter {
             this._askedZoom = null;
             this.emit('change');
         }, HUD_ASKED_MS);
-        this.render.send({ cmd: 'hud', hud_zoom_pct: String(pct) });
-        this.patch.send({ cmd: 'hud-zoom', pct });
+        this._write([[{ cmd: 'hud', hud_zoom_pct: String(pct) }, { cmd: 'hud-zoom', pct }]]);
         this.emit('change');
     }
 
     /* ---- the speed area: the map hidden behind BMW's speed ---- */
-    /* True while the render hides the map there, false while not; null while it has not said. */
+    /* True while the render hides the map there, false while not; null while it has not said or the page loads. */
     hudClear() {
+        if (this._loading()) {
+            return null;
+        }
         const v = this.renderStatus && this.renderStatus.hud_clear;
         return v === 0 || v === 1 ? v === 1 : null;
     }
@@ -865,16 +873,20 @@ class WazeClusterControl extends EventEmitter {
     canHudClear() {
         return this.canChangeHudSize() && this.hudClear() !== null;
     }
-    /* Flips it: the render at once, patchd saves it; the render's next status shows it. */
+    /* Flips it: the render at once, patchd saves it for the driver profile's settings in effect; the render's next
+     * status shows it. */
     toggleHudClear() {
         if (this.canHudClear()) {
             const on = !this.hudClear();
-            this.render.send({ cmd: 'hud', hud_clear: on ? '1' : '0' });
-            this.patch.send({ cmd: 'hud-clear', on: on ? 1 : 0 });
+            this._write([[{ cmd: 'hud', hud_clear: on ? '1' : '0' }, { cmd: 'hud-clear', on: on ? 1 : 0 }]]);
         }
     }
-    /* Its rectangle [x, y, w, h] in HUD pixels, as just asked until the render shows it; null while unknown. */
+    /* Its rectangle [x, y, w, h] in HUD pixels, as just asked until the render shows it; null while unknown or the
+     * page loads. */
     hudClearRect() {
+        if (this._loading()) {
+            return null;
+        }
         if (this._askedClear) {
             return this._askedClear;
         }
@@ -891,8 +903,8 @@ class WazeClusterControl extends EventEmitter {
         return this.canHudClear() && this.hudClear() === true && this.hudClearRect() !== null;
     }
     /* Moves or sizes it a step (left, right, up, down, wider, narrower, taller, shorter), held inside the HUD
-     * (wider and taller grow right and down, up to its edge): the render at once, patchd saves it. A press that
-     * changes nothing sends nothing. */
+     * (wider and taller grow right and down, up to its edge): the render at once, patchd saves it for the driver
+     * profile's settings in effect. A press that changes nothing sends nothing. */
     adjustHudClear(dir) {
         const d = CLEAR_STEPS[dir];
         if (!d || !this.canAdjustHudClear()) {
@@ -914,8 +926,8 @@ class WazeClusterControl extends EventEmitter {
             this._askedClear = null;
             this.emit('change');
         }, HUD_ASKED_MS);
-        this.render.send({ cmd: 'hud', hud_clear_x: String(x), hud_clear_y: String(y), hud_clear_w: String(w), hud_clear_h: String(h) });
-        this.patch.send({ cmd: 'hud-clear-rect', x, y, w, h });
+        this._write([[{ cmd: 'hud', hud_clear_x: String(x), hud_clear_y: String(y), hud_clear_w: String(w), hud_clear_h: String(h) },
+            { cmd: 'hud-clear-rect', x, y, w, h }]]);
         this.emit('change');
     }
 

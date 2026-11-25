@@ -15,7 +15,11 @@
  * tick patchd refuses (another profile in effect) tells the profile again;
  * a read or the head unit's event naming another profile greys the page
  * until patchd has it; the page's load (open, back in focus) shows the
- * stored settings of the profile it reads, after one round trip;
+ * stored settings of the profile it reads, after one round trip; the HUD
+ * map's zoom and speed area written for the profile and set the page
+ * showed, shown as nothing and greyed while the page loads, put back on the
+ * render from patchd's stored settings when a write is refused, and kept
+ * against an answer patchd gave before them;
  * no profile (no proxy or field): patchd told none, the checkbox greyed;
  * reads with nothing to go by change nothing; a patchd before profiles: the
  * checkbox greyed, asked again later; patchd not running: asked at the next
@@ -748,6 +752,98 @@ async function main() {
         assert.deepStrictEqual(patch.map, settings(1, 1, 0, 0, 0, 0));
         patch.profileDelayMs = 0;
         patch.saveMs = 0;
+    });
+
+    /* the HUD map's zoom and speed area: written, greyed and put back on the
+     * render as the other HUD settings are */
+    const LATER = { hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
+    const laterWrites = () => patch.received.filter((m) => ['hud-zoom', 'hud-clear', 'hud-clear-rect'].includes(m.cmd));
+    const setUpLater = async () => {
+        await setUp();
+        patch.own.driverG = Object.assign({}, BOTH, LATER);
+        patch.shared = Object.assign({}, BOTH, LATER);
+        patch.map = patch.own.driverG;
+        Object.assign(render, { hudZoom: 100, hudClear: 0, hudClearRect: [110, 320, 250, 90] });
+        render.announce(render.state, render.reason);
+        sync5.load();
+        await until('G\'s own settings loaded, the zoom and the speed area known', () => !sync5.loading() && sync5.own === true &&
+            sync5.settled() && page.hudZoom() === 100 && page.hudClear() === false && page.canHudClear());
+    };
+    await check('the HUD zoom and the speed area: each write names the driver profile and set the page showed, saved for them', async () => {
+        await setUpLater();
+        page.setHudZoomStep(5);
+        page.toggleHudClear();
+        await until('zoomed and hidden, saved for G', () => patch.map.hud_zoom_pct === 150 && patch.map.hud_clear === 1 && render.hudZoom === 150 &&
+            render.hudClear === 1 && page.canAdjustHudClear());
+        page.adjustHudClear('right');
+        await until('the speed area moved, saved for G', () => patch.map.hud_clear_x === 120 && render.hudClearRect[0] === 120);
+        assert.deepStrictEqual(laterWrites().slice(-3), [{ cmd: 'hud-zoom', pct: 150, profile: 'driverG', own: 1 },
+            { cmd: 'hud-clear', on: 1, profile: 'driverG', own: 1 },
+            { cmd: 'hud-clear-rect', x: 120, y: 320, w: 250, h: 90, profile: 'driverG', own: 1 }]);
+        assert.strictEqual(patch.active, 'driverG');
+    });
+    await check('a driver switch, then a zoom change before the next poll: the read before the write finds the new driver; nothing sent', async () => {
+        await setUpLater();
+        const writes = laterWrites().length;
+        render.received.length = 0;
+        who = 'driverB';
+        page.setHudZoomStep(2);
+        await until('B told', () => sync5.profile === 'driverB');
+        await sleep(100);
+        assert.strictEqual(laterWrites().length, writes, 'nothing written for G');
+        assert.deepStrictEqual(render.received.filter((m) => m.hud_zoom_pct === '120'), [], 'nothing to the render');
+        assert.strictEqual(page.hudZoom(), 100, 'the change gone');
+        assert.strictEqual(patch.own.driverG.hud_zoom_pct, 100, 'G\'s own zoom unchanged');
+    });
+    await check('loading: the zoom and the speed area show nothing and are greyed, as the size; then the new driver\'s stored ones', async () => {
+        await setUpLater();
+        patch.shared = Object.assign(settings(0, 1, 135, 0, 0, 0), { hud_zoom_pct: 200, hud_clear: 1, hud_clear_x: 100, hud_clear_y: 300,
+            hud_clear_w: 240, hud_clear_h: 80 });
+        who = 'driverB';
+        patch.profileDelayMs = 150;
+        sync5.load();
+        assert.deepStrictEqual([page.hudWidth(), page.hudZoom(), page.hudZoomStep(), page.hudClear(), page.hudClearRect()], [null, null, null, null, null],
+            'loading: none shown');
+        assert.deepStrictEqual([page.hudZoomText(), page.hudClearText()], ['Map zoom: \u2014', 'Speed area: \u2014']);
+        assert(!page.canChangeHudZoom() && !page.canHudClear() && !page.canAdjustHudClear(), 'loading: greyed');
+        await until('B\'s stored zoom, speed area and 135 % on the render and the page', () => sync5.settled() && sync5.profile === 'driverB' &&
+            render.hudZoom === 200 && render.hudClear === 1 && render.hudClearRect.join() === '100,300,240,80' && render.hudWidth === 135 &&
+            page.hudZoom() === 200 && page.hudClearText() === 'Speed area: 240x80 at 100,300' && page.canChangeHudZoom() && page.canAdjustHudClear());
+        patch.profileDelayMs = 0;
+    });
+    await check('an answer patchd gave before a zoom or speed area write, arriving after it: the page\'s change stays on the render', async () => {
+        await setUpLater();
+        /* an answer on its way (within the sync's 200 ms wait for one) when the page writes */
+        patch.profileDelayMs = 150;
+        const answered = sync5._ask({ cmd: 'profile', id: sync5._confirmed });
+        await sleep(30);
+        page.setHudZoomStep(3);
+        page.toggleHudClear();
+        await until('on the render', () => render.hudZoom === 130 && render.hudClear === 1);
+        await answered;
+        await sleep(300);
+        patch.profileDelayMs = 0;
+        assert(sync5.profile === 'driverG' && sync5.settled(), 'the answer came');
+        assert.deepStrictEqual([render.hudZoom, render.hudClear, patch.map.hud_zoom_pct, patch.map.hud_clear], [130, 1, 130, 1],
+            'the late answer took neither back');
+    });
+    await check('a zoom or speed area write patchd refuses (another driver in effect): the render and the page on the stored ones', async () => {
+        await setUpLater();
+        page.toggleHudClear();
+        await until('hidden, saved for G', () => patch.map.hud_clear === 1 && render.hudClear === 1 && page.canAdjustHudClear());
+        /* patchd put B (the shared settings) in effect before the page's next writes reached it */
+        patch.own.driverG = patch.map;
+        patch.shared = Object.assign({}, BOTH, LATER, { hud_zoom_pct: 140 });
+        patch.current = 'driverB';
+        patch.active = null;
+        patch.map = patch.shared;
+        page.setHudZoomStep(8);
+        page.adjustHudClear('down');
+        await until('refused: B\'s stored zoom and speed area on the render and the page', () => render.hudZoom === 140 && render.hudClear === 0 &&
+            page.hudZoom() === 140 && page.hudClear() === false && page.hudClearText() === 'Speed area: 250x90 at 110,320');
+        assert.deepStrictEqual(laterWrites().slice(-2).map((m) => [m.cmd, m.profile, m.own]), [['hud-zoom', 'driverG', 1], ['hud-clear-rect', 'driverG', 1]],
+            'both named G\'s own settings');
+        assert.deepStrictEqual([patch.own.driverG.hud_zoom_pct, patch.own.driverG.hud_clear_y], [100, 320], 'G\'s own unchanged');
     });
     sync5.stop();
     page.close();

@@ -511,7 +511,7 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
 
     /* The zoom, per profile; a profiles.json from before it: 100. */
     ok('a profiles.json from before hud_zoom_pct: A\'s set read with 100', r.settings.hud_zoom_pct === 100, JSON.stringify(r));
-    r = await ask({ cmd: 'hud-zoom', pct: 180 });
+    r = await ask({ cmd: 'hud-zoom', pct: 180, profile: A, own: 1 });
     ok('zoom 180 as A\'s own: in A\'s copy and map.state.conf', r.ok && await when(function () {
         return state().hud_zoom_pct === 180 && profiles().own[A].hud_zoom_pct === 180;
     }), JSON.stringify(profiles()));
@@ -536,8 +536,8 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
     var rectOf = function (o) { return [o.hud_clear, o.hud_clear_x, o.hud_clear_y, o.hud_clear_w, o.hud_clear_h].join(','); };
     ok('a profiles.json from before hud_clear: A\'s set read off, 250x90 at 110,320', rectOf(r.settings) === '0,110,320,250,90',
         JSON.stringify(r));
-    r = await ask({ cmd: 'hud-clear', on: 1 });
-    var r2 = await ask({ cmd: 'hud-clear-rect', x: 130, y: 300, w: 200, h: 80 });
+    r = await ask({ cmd: 'hud-clear', on: 1, profile: A, own: 1 });
+    var r2 = await ask({ cmd: 'hud-clear-rect', x: 130, y: 300, w: 200, h: 80, profile: A, own: 1 });
     ok('hidden behind the speed, 200x80 at 130,300, as A\'s own: in A\'s copy and map.state.conf', r.ok && r2.ok &&
         await when(function () { return rectOf(state()) === '1,130,300,200,80' && rectOf(profiles().own[A]) === '1,130,300,200,80'; }),
         JSON.stringify(profiles()));
