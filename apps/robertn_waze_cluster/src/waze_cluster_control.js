@@ -104,6 +104,7 @@ const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed 
 const SIZE = '1088x480';
 /* The safe area CarPlay's Patch button writes: where the phone keeps its guidance UI,
  * inside the part of the map the gauges leave visible. */
+/* The safe area the Patch button writes: waze-on-cluster's default (carplay_patch.js SAFE_DEFAULT), which this release requires. */
 const SAFE = '504x424+286+16';
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
@@ -923,10 +924,12 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* Offered with the patch on, in effect or waiting for the restart,
-     * while nothing else runs. */
+     * while nothing else runs, no change of its own is under way and the
+     * head unit is not one Patch is refused on. */
     canToggleCarplayEta() {
         const ps = this.patchStatus;
-        return this.connectedPatch() && !!ps && !this.busy() && (ps.eta === 'on' || ps.eta === 'off') &&
+        return this.connectedPatch() && !!ps && !this.busy() && this._etaAsked === null && !headUnitRefused(ps.conflict) &&
+            (ps.eta === 'on' || ps.eta === 'off') &&
             (ps.state === 'patched' || this.pending() === 'apply');
     }
 
@@ -1309,10 +1312,11 @@ class WazeClusterControl extends EventEmitter {
         }
     }
 
-    /* The asked arrival-time card goes once patchd holds that choice and
-     * runs nothing for CarPlay. */
+    /* The asked arrival-time card goes once patchd holds that choice, or
+     * answers with an error (the choice not saved), and runs nothing for CarPlay. */
     _noteEtaAsked(msg) {
-        if (this._etaAsked !== null && msg.state !== 'busy' && msg.busy !== 'carplay' && msg.eta === (this._etaAsked ? 'on' : 'off')) {
+        if (this._etaAsked !== null && msg.state !== 'busy' && msg.busy !== 'carplay' &&
+            (msg.eta === (this._etaAsked ? 'on' : 'off') || msg.state === 'error')) {
             this._etaAsked = null;
         }
     }

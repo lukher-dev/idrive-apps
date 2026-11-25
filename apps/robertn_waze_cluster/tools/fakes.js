@@ -445,6 +445,11 @@ class FakePatch extends LineServer {
                 this._broadcast(this._status());
             }, STEP_MS);
         } else if (msg.cmd === 'carplay-eta' && this.eta !== undefined) {
+            if (this.failEta) {
+                /* the choice not saved: an error, the choice it holds */
+                this._broadcast(Object.assign(this._status(), { state: 'error', reason: 'carplay-eta: not saved' }));
+                return;
+            }
             /* the choice saved; a patch on disk applied again, CarPlay taking it at the next head-unit start */
             this.eta = msg.on ? 'on' : 'off';
             if (this.state !== 'patched') {

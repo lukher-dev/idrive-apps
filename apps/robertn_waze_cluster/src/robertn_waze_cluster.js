@@ -581,7 +581,8 @@ class WazeClusterApp extends OnlineApp {
         this._write(AA_CARD_NAME, c.cardText());
         this._setSelected(AA_CARD_NAME, c.cardHidden());
         this._write(CP_ETA_NAME, c.etaText());
-        this._setSelected(CP_ETA_NAME, !!c.carplayEta());
+        /* ticked also while patchd does not say: the card is on by default, and a patchd without the choice always asks for it */
+        this._setSelected(CP_ETA_NAME, c.carplayEta() !== false);
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());
         [[ENABLE_NAME, c.canEnable()], [DISABLE_NAME, c.canDisable()],
