@@ -322,7 +322,19 @@ test('the arrival-time card on CarPlay\'s cluster: ticked by default, a checkbox
     patch.announce('patched', 'high', null);
     await until('the refusal', () => c.patchStatus.conflict);
     assert.strictEqual(c.canToggleCarplayEta(), false, 'greyed on a head unit Patch is refused on');
+    /* a conflict no Patch gets past, with a patch on (a coding read otherwise since it was planned): greyed like Patch */
+    for (const conflict of ['not patchable: self-start: onSuggestUi call not found',
+        'not supported on this car (KI_KOMBI_VARIANT 0: no cluster display is coded)',
+        'not supported on this cluster (KI_KOMBI_VARIANT 4; the map is made for KI_KOMBI_VARIANT 7)',
+        'built in on this cluster (KI_KOMBI_VARIANT 9: CarPlay and Android Auto stream the cluster map themselves)']) {
+        patch.conflict = conflict;
+        patch.announce('patched', 'high', null);
+        await until(conflict, () => c.patchStatus.conflict === conflict);
+        assert.deepStrictEqual([c.canEnable(), c.canToggleCarplayEta()], [false, false], conflict + ': greyed like Patch');
+    }
     patch.conflict = null;
+    patch.announce('patched', 'high', null);
+    await until('offered without the conflict', () => c.canToggleCarplayEta());
     /* refused: the choice patchd holds */
     patch.busy = true;
     patch.announce('patched', 'high', null);

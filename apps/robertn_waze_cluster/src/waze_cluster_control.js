@@ -924,11 +924,11 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* Offered with the patch on, in effect or waiting for the restart,
-     * while nothing else runs, no change of its own is under way and the
-     * head unit is not one Patch is refused on. */
+     * while nothing else runs, no change of its own is under way and no
+     * conflict keeps Patch from being offered (unsupported). */
     canToggleCarplayEta() {
         const ps = this.patchStatus;
-        return this.connectedPatch() && !!ps && !this.busy() && this._etaAsked === null && !headUnitRefused(ps.conflict) &&
+        return this.connectedPatch() && !!ps && !this.busy() && this._etaAsked === null && !unsupported(ps.conflict) &&
             (ps.eta === 'on' || ps.eta === 'off') &&
             (ps.state === 'patched' || this.pending() === 'apply');
     }
