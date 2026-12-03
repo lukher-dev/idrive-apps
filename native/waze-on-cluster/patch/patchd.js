@@ -858,6 +858,8 @@ function statusStatKey(t) {
         files.push(AAPD_CONF, AAPD_CONF + '.woc-orig', AA_DPI_FILE, AA_CARD_FILE, AA_CROP_ENV);
         if (ip.copies && ip.copies[0]) files.push(ip.copies[0].state, ip.copies[0].run);
     }
+    /* editState reads the URL edits against the arrival-time card chosen */
+    if (t === CP) files.push(CP_ETA_FILE);
     return statKey(files);
 }
 function cacheHit(t, entry) {
@@ -2707,6 +2709,7 @@ function handle(line, sock) {
                 return;
             }
             log('CarPlay: arrival-time card ' + (msg.on ? 'on' : 'off') + ' chosen');
+            invalidateStatusCache(CP);
             var crec = inmem.readRecord('carplay');
             if ((crec && crec.enabled === true) || st.state === 'patched' || st.pending === 'apply') {
                 /* Without a record to take them from (a patch an earlier

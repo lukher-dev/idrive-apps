@@ -13,12 +13,15 @@
  * planned again from the record's arguments, its --eta replaced, and waits
  * for the next head-unit start: carplay is never restarted for it, even
  * where patchd may restart it (carplay in recmgr's list at boot, the
- * tool's drop-in loaded). Runs the real patchd.js and carplay_patch.js on
- * a synthetic build (synthetic_carplay.js), with a fake systemctl that
- * records every call, a fake /proc (carplay_proc.js) and a dummy process
- * standing in for carplay (locate_test.js plans --eta on that build;
- * patchd_patch_test.js and patchd_activate_test.js plan against a carplay
- * binary, with the default). */
+ * tool's drop-in loaded). A choice saved but not planned again (another
+ * change holds the remount lock) is what every status after it reads the
+ * URL edits against, not a status read cached before it. Runs the real
+ * patchd.js and carplay_patch.js on a synthetic build
+ * (synthetic_carplay.js), with a fake systemctl that records every call, a
+ * fake /proc (carplay_proc.js) and a dummy process standing in for carplay
+ * (locate_test.js plans --eta on that build; patchd_patch_test.js and
+ * patchd_activate_test.js plan against a carplay binary, with the
+ * default). */
 'use strict';
 var car = require('./head_unit_env.js');   /* a HIGH head unit, coded KI_KOMBI_VARIANT 7, for every patcher and patchd this runs */
 var carplayProc = require('./carplay_proc.js');
@@ -35,6 +38,7 @@ var SOCK = path.join(dir, 'sock', 'patch.sock');
 var ETA = path.join(dir, 'carplay-eta');
 var REC = path.join(dir, 'inmem-carplay.json');
 var PENDING = path.join(dir, 'sock', 'activation-pending');
+var LOCK = path.join(dir, 'remount.lock');
 
 /* carplay: a synthetic build, run by a dummy process (its main PID) whose
  * fake /proc entry maps the file, patched in memory when its start was
@@ -126,7 +130,8 @@ var ENV = Object.assign({}, process.env, {
         WOC_CAPTURE_SOCK: path.join(dir, 'no-capture.sock'),
         WOC_DLT_RECEIVE: path.join(dir, 'no-dlt-receive'),
         WOC_DLT_RETRY_MS: '600000',
-        WOC_REMOUNT_LOCK: path.join(dir, 'remount.lock'),
+        WOC_REMOUNT_LOCK: LOCK,
+        WOC_OP_LOCK_WAIT_MS: '300',
 });
 var out = '';
 function start() {
@@ -258,6 +263,27 @@ function ok(name, cond, detail) {
         plansCard(r2), JSON.stringify(r2 && r2.args));
     ok('... carplay not restarted, though patchd may: it runs the plan without the card until the next head-unit start',
         st.carplay === 'deferred' && st.pending === 'apply' && !restarts().length && dummyAlive(), JSON.stringify(st));
+
+    /* The next head-unit start: carplay runs the plan with the card. */
+    try { fs.unlinkSync(PENDING); } catch (e) {}
+    carplayProc.start(PROC, dummy.pid, TGT, RUN);
+    st = await session(null, settled);
+    ok('after that start: patched, both URL edits (mapurl "eta")', st.state === 'patched' && st.mapurl === 'eta' && !st.pending && st.eta === 'on', JSON.stringify(st));
+
+    /* Off while another change holds the remount lock: saved, the plan not
+     * made again. The status reads the edits against the choice saved, not
+     * the state read before it: the card's edit differs from it (no-eta,
+     * Update needed), then and on the next connection. */
+    fs.writeFileSync(LOCK, dummy.pid + '\n');
+    restarts();
+    st = await session({ cmd: 'carplay-eta', on: 0 }, function (m) { return m.ev === 'status' && m.state === 'error'; });
+    var r3 = rec();
+    ok('off with the remount lock held: saved, not planned again, carplay not restarted', fs.readFileSync(ETA, 'utf8') === 'off\n' && !!r3 &&
+        r3.planSha256 === r2.planSha256 && !restarts().length && dummyAlive(), JSON.stringify(st));
+    ok('... its status reads the card\'s edit against that choice (mapurl "no-eta")', st.eta === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
+    fs.unlinkSync(LOCK);
+    st = await session(null, settled);
+    ok('... and so does the next connection\'s', st.state === 'patched' && st.eta === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {
