@@ -148,7 +148,7 @@ or Standard, about 57 %), moved by **Map position**, the corners rounded and a
 night map's background made black, which the HUD shows as nothing. Above
 100 % the map keeps its shape and its sides are cut by the HUD's edges (on
 some cars the HUD cuts them from above 85 %); at 135 % it fills the HUD's
-height, scaled nearly 1:1. There left and right
+height, scaled nearly 1:1 on iDrive 7's 800x480 HUD. There left and right
 **Map position** slides which part of the map shows instead of moving it, held
 inside the picture. Above 100 % needs `hud_scale_down`; without it, or
 inside another app's scene, the map is at most 100 % wide. With
@@ -162,8 +162,8 @@ settings.
 100/zoom of each side, centred on `hud_crop_cx_pm`, `hud_crop_cy_pm`
 (per mille of the picture, 500 and 500 by default; opt-in keys in
 `features.conf`) and held inside it, scaled to the HUD map's size. A size
-takes at most the zoom whose part is as wide as the map is (240 % at
-Standard, 160 % at 85 %, 113 % at 120 %, 100 % at 135 %), so the picture is
+takes at most the zoom whose part is as wide as the map is (on the 800x480
+HUD 240 % at Standard, 160 % at 85 %, 113 % at 120 %, 100 % at 135 %), so the picture is
 never scaled up; the status's
 `hud_zoom_used` is the zoom in use. The default, 100 %, shows the whole
 picture, the phone's turn card and arrival-time card with it.
@@ -174,7 +174,10 @@ map black, which the HUD shows as nothing, in a rectangle of the HUD's
 left, `hud_clear_w` 10 to 800, `hud_clear_h` 10 to 480), fading in over
 12 px from its edges, so BMW's speed readout there stays readable over the
 map. The rectangle belongs to the HUD, not the map: moving or resizing the
-map leaves it in place, and only the part of it over the map shows. BMW
+map leaves it in place, and only the part of it over the map shows. On the
+F Series HUD's smaller scene (480x240, the size in cluster-render's hello)
+the rectangle is held inside it: no larger than the scene, moved in from
+its right and bottom edges, and the status reports it there. BMW
 places the speed differently on different cars' HUDs, so it is off by
 default; the default rectangle, 250x90 at 110,320, covers the current
 speed and the speed-limit sign on a 5 Series G30 LCI, the one car it was

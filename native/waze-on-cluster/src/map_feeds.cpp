@@ -282,10 +282,19 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     s.hud_zoom_pct = base_.hud_zoom_pct;
     s.hud_zoom_used = hud_ ? hud_->hud_zoom_used() : base_.hud_zoom_pct;
     s.hud_clear = base_.hud_clear;
-    s.hud_clear_x = base_.hud_clear_x;
-    s.hud_clear_y = base_.hud_clear_y;
-    s.hud_clear_w = base_.hud_clear_w;
-    s.hud_clear_h = base_.hud_clear_h;
+    /* the speed patch where the HUD's feed holds it, inside the HUD's scene */
+    if (hud_) {
+        const MapRect c = hud_->hud_clear_at();
+        s.hud_clear_x = c.x;
+        s.hud_clear_y = c.y;
+        s.hud_clear_w = c.w;
+        s.hud_clear_h = c.h;
+    } else {
+        s.hud_clear_x = base_.hud_clear_x;
+        s.hud_clear_y = base_.hud_clear_y;
+        s.hud_clear_w = base_.hud_clear_w;
+        s.hud_clear_h = base_.hud_clear_h;
+    }
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

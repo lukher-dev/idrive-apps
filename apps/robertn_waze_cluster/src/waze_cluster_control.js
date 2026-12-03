@@ -118,7 +118,8 @@ const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
 const HUD_ZOOM_MIN = 100, HUD_ZOOM_MAX = 250, HUD_ZOOM_STEP_PCT = 10;
 const HUD_ZOOM_STEPS = (HUD_ZOOM_MAX - HUD_ZOOM_MIN) / HUD_ZOOM_STEP_PCT;
 /* The speed area: the map hidden in a rectangle of the HUD's scene (HUD_W x HUD_H px) so BMW's speed stays
- * readable, moved or sized HUD_CLEAR_PX a press, at least HUD_CLEAR_MIN_PX each way and held inside. */
+ * readable, moved or sized HUD_CLEAR_PX a press, at least HUD_CLEAR_MIN_PX each way and held inside. On a
+ * smaller HUD (the F Series HUD's 480x240) the render holds it inside that and its status says where. */
 const HUD_W = 800, HUD_H = 480, HUD_CLEAR_PX = 10, HUD_CLEAR_MIN_PX = 10;
 /* A press's change to the rectangle [x, y, w, h], in HUD_CLEAR_PX. */
 const CLEAR_STEPS = { left: [-1, 0, 0, 0], right: [1, 0, 0, 0], up: [0, -1, 0, 0], down: [0, 1, 0, 0],

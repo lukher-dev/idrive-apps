@@ -92,7 +92,9 @@
  *   (renderer_fresh_changed);
  * - the HUD's size changing in the hello (cluster-render's HUD found to be
  *   the F Series one): the layer made again inside the new size, and left
- *   as it is when a hello has the same size (renderer_hud_resized). */
+ *   as it is when a hello has the same size (renderer_hud_resized); the
+ *   speed patch held inside the new size, the status reporting where it is
+ *   (hud_clear_resized). */
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -749,6 +751,105 @@ static void hud_wide()
     ok("no scaler (hud_scale_down 0), 135 %: held to 100 % (800x353 at 0,63), the frame whole, no patch",
        pl && pl->params.rect.x == 0 && pl->params.rect.y == 63 && pl->params.rect.w == 800 && pl->params.rect.h == 353 && whole &&
            plain.status("decode").hud_width_pct == 135);
+}
+
+/* cluster-render's HUD found to be the F Series one (hud_slot auto): its
+ * next hello has hud:480x240 instead of 800x480. The speed patch, set for
+ * iDrive 7's HUD (250x90 at 110,320, below the smaller scene's 240), is
+ * held inside the new scene, moved up from its bottom edge (110,150), and
+ * the status reports it there; a rectangle larger than the scene is held to
+ * all of it. */
+static void hud_clear_resized()
+{
+    const std::vector<uint8_t> f = atlas(41);
+    Rig b(false, 6000, false, true, true);
+    b.feed.reset();
+    b.start();
+    FeedConfig fc;
+    fc.socket = b.path;
+    fc.video.level_bits = 0;
+    fc.hud_round_corners = false;
+    fc.hud_black_background = false;
+    fc.hud_width_pct = 100;
+    fc.hud_clear = true;
+    MapFeeds feeds(fc, true, true, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (t % 65 == 0 && feeds.wants_frames()) {
+                spare.assign(f.begin(), f.end());
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) || (feeds.hud_feed() && feeds.hud_feed()->wants_write());
+                const bool busy = scaling(feeds, b.now);
+                if (busy)
+                    usleep(1000);
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending && !busy)
+                    break;
+            }
+        }
+    };
+    /* the whole picture scaled to dw x dh as the HUD's worker does, with a speed patch at px, py of the picture */
+    const auto scaled = [&](uint32_t dw, uint32_t dh, int32_t px, int32_t py, uint32_t pw, uint32_t ph) {
+        AtlasScaler sc;
+        std::vector<uint8_t> out;
+        if (sc.configure(1088, 480, dw, dh, fc.scaled_level_bits)) {
+            sc.set_clear(px, py, pw, ph);
+            sc.scale(f.data(), &out);
+        }
+        return out;
+    };
+    const auto hud_shows = [&](const std::vector<uint8_t> &want) {
+        crs::FakeGraph *g = b.gpu.graph("hud");
+        bool on = false;
+        if (g && !want.empty())
+            for (const auto &kv : g->shown.buffers)
+                on = on || (kv.second.f == crs::TexFormat::R8 && kv.second.px == want);
+        return on;
+    };
+    const auto at = [&](uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+        for (const crs::Layer *l : b.svc->compositor().layers())
+            if (l->target() == 2)
+                return l->params.rect.x == (int)x && l->params.rect.y == (int)y && l->params.rect.w == w && l->params.rect.h == h;
+        return false;
+    };
+    const auto reported = [&](unsigned x, unsigned y, unsigned w, unsigned h) {
+        const FeedStatus st = feeds.status("decode");
+        return st.hud_clear && st.hud_clear_x == x && st.hud_clear_y == y && st.hud_clear_w == w && st.hud_clear_h == h;
+    };
+
+    pump(2000);
+    ok("800x480: the speed patch where it is set (the map's 110,257, its box at 0,63), reported as set",
+       at(0, 63, 800, 352) && hud_shows(scaled(800, 352, 110, 257, 250, 90)) && reported(110, 320, 250, 90));
+
+    /* the renderer back with the F Series HUD's size in its hello */
+    b.svc.reset();
+    for (auto &t : b.sc.targets)
+        if (t.name == "hud") {
+            t.width = 480;
+            t.height = 240;
+        }
+    b.start();
+    pump(3000);
+    ok("480x240: the patch held inside the scene (110,150; the map's 110,136, its box 480x212 at 0,14), reported there",
+       at(0, 14, 480, 212) && hud_shows(scaled(480, 212, 110, 136, 250, 90)) && reported(110, 150, 250, 90));
+    feeds.set_hud_clear(true, 100, 100, 800, 480);
+    pump(2500);
+    ok("480x240: a patch larger than the scene held to all of it (480x240 at 0,0), reported so",
+       at(0, 14, 480, 212) && hud_shows(scaled(480, 212, 0, -14, 480, 240)) && reported(0, 0, 480, 240));
+    feeds.set_hud_clear(true, 20, 30, 100, 60);
+    pump(2500);
+    ok("480x240: a patch inside the scene where it is set (the map's 20,16)",
+       hud_shows(scaled(480, 212, 20, 16, 100, 60)) && reported(20, 30, 100, 60));
 }
 
 /* Only what the renderer needs goes over its socket. */
@@ -2114,6 +2215,7 @@ int main()
     show_off();
     hud_zoom();
     hud_wide();
+    hud_clear_resized();
     only_what_is_needed();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */

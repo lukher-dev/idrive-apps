@@ -36,6 +36,25 @@ bool target_size(const std::string &targets, const std::string &name, uint32_t *
 const char *const kOddSize = "its size is not a multiple of 4";
 const char *const kNotTaken = "the cluster renderer does not take it";
 
+/* The speed patch's rectangle held inside a tw x th scene: no wider or
+ * higher than it, moved in from its right and bottom edges; as set while
+ * the scene is not known (0). */
+MapRect clear_inside(const FeedConfig &c, uint32_t tw, uint32_t th)
+{
+    MapRect r;
+    r.x = c.hud_clear_x;
+    r.y = c.hud_clear_y;
+    r.w = c.hud_clear_w;
+    r.h = c.hud_clear_h;
+    if (!tw || !th)
+        return r;
+    r.w = std::min(r.w, tw);
+    r.h = std::min(r.h, th);
+    r.x = std::min(r.x, tw - r.w);
+    r.y = std::min(r.y, th - r.h);
+    return r;
+}
+
 }  // namespace
 
 MapFeed::MapFeed(const FeedConfig &cfg)
@@ -182,7 +201,7 @@ void MapFeed::make_layer()
                  crop.h, crop.x, crop.y, dw, dh, part_.set() ? ", made by VPP (hosted_vpp_scale)" : "");
     } else if (cfg_.target == "hud" && cfg_.scale_down && (sw < cfg_.video.w || sh < cfg_.video.h) && sw >= 64 &&
                sh >= 32 && sw <= cfg_.video.w && sh <= cfg_.video.h) {
-        hud_shape(&q);
+        hud_shape(&q, tw, th);
         vo.w = q.w;
         vo.h = q.h;
         scaling_ = true;
@@ -311,9 +330,9 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
  * scales down): the map's width, not the box's, sets the cap. A map wider
  * than its box shows that part's window (hud_window), panned by the x
  * offset. The scaled picture is a multiple of 4 each way, centred in the
- * box; the speed patch is the scene's rectangle less the picture's place,
- * none where it misses the picture. */
-void MapFeed::hud_shape(crk::QuadRect *q)
+ * box; the speed patch is the scene's rectangle (held inside the scene)
+ * less the picture's place, none where it misses the picture. */
+void MapFeed::hud_shape(crk::QuadRect *q, uint32_t tw, uint32_t th)
 {
     const uint32_t sw = q->w & ~3u, sh = q->h & ~3u;
     const bool wide = virt_w_ > q->w;
@@ -342,13 +361,13 @@ void MapFeed::hud_shape(crk::QuadRect *q)
     shape_.level_bits = cfg_.scaled_level_bits;
     shape_.radius = cfg_.hud_round_corners ? (dh / 12 > 6 ? dh / 12 : 6) : 0;
     shape_.black = cfg_.hud_black_background;
-    const int64_t cx = (int64_t)cfg_.hud_clear_x - q->x, cy = (int64_t)cfg_.hud_clear_y - q->y;
-    if (cfg_.hud_clear && cfg_.hud_clear_w && cfg_.hud_clear_h && cx < (int64_t)dw && cy < (int64_t)dh &&
-        cx + cfg_.hud_clear_w > 0 && cy + cfg_.hud_clear_h > 0) {
+    const MapRect c = clear_inside(cfg_, tw, th);
+    const int64_t cx = (int64_t)c.x - q->x, cy = (int64_t)c.y - q->y;
+    if (cfg_.hud_clear && c.w && c.h && cx < (int64_t)dw && cy < (int64_t)dh && cx + c.w > 0 && cy + c.h > 0) {
         shape_.clear_x = (int32_t)cx;
         shape_.clear_y = (int32_t)cy;
-        shape_.clear_w = cfg_.hud_clear_w;
-        shape_.clear_h = cfg_.hud_clear_h;
+        shape_.clear_w = c.w;
+        shape_.clear_h = c.h;
     }
 }
 
@@ -362,7 +381,7 @@ void MapFeed::restyle()
     bool reshaped = false;
     if (scaling_) {
         const ScaleShape was = shape_;
-        hud_shape(&q);
+        hud_shape(&q, tw, th);
         reshaped = shape_ != was;
         /* the newest picture scaled again for the new shape (one the worker has
          * comes back, its scaled frame dropped) */
@@ -406,6 +425,11 @@ void MapFeed::set_hud_clear(bool on, unsigned x, unsigned y, unsigned w, unsigne
     restyle();
 }
 
+MapRect MapFeed::hud_clear_at() const
+{
+    return clear_inside(cfg_, made_w_, made_h_);
+}
+
 void MapFeed::set_hud_keep_shown(bool keep)
 {
     cfg_.hud_keep_shown = keep;
@@ -430,7 +454,7 @@ void MapFeed::set_hud_zoom(unsigned pct)
     crk::QuadRect q = quad(tw, th);
     if (cfg_.rect.set() && cfg_.rect.fits(tw, th))
         q = crk::QuadRect{cfg_.rect.x, cfg_.rect.y, cfg_.rect.w, cfg_.rect.h};
-    hud_shape(&q);
+    hud_shape(&q, tw, th);
     if (shape_ == was)
         return;
     /* another part of the picture: a new layer for it */
@@ -814,10 +838,11 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.hud_zoom_pct = cfg_.hud_zoom_pct;
     s.hud_zoom_used = zoom_used_;
     s.hud_clear = cfg_.hud_clear;
-    s.hud_clear_x = cfg_.hud_clear_x;
-    s.hud_clear_y = cfg_.hud_clear_y;
-    s.hud_clear_w = cfg_.hud_clear_w;
-    s.hud_clear_h = cfg_.hud_clear_h;
+    const MapRect clear = hud_clear_at();
+    s.hud_clear_x = clear.x;
+    s.hud_clear_y = clear.y;
+    s.hud_clear_w = clear.w;
+    s.hud_clear_h = clear.h;
     s.hud_offset_y = placed_y_;
     s.upload_cap_kb = cap_kb_;
     s.upload_reason = budget_reason_;

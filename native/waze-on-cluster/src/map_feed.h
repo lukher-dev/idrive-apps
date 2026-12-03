@@ -135,8 +135,8 @@ struct FeedConfig {
     /* The speed patch: on the HUD the map black inside this rectangle of the
      * HUD's scene (x, y from its top left, w x h), feathered at its edges,
      * so BMW's speed readout there stays clear; fixed to the scene, not to
-     * the map. Off by default; the rectangle's defaults are a G30 LCI's
-     * speed and speed-limit sign. */
+     * the map, and held inside it (MapFeed::hud_clear_at). Off by default;
+     * the rectangle's defaults are a G30 LCI's speed and speed-limit sign. */
     bool hud_clear = false;
     unsigned hud_clear_x = 110, hud_clear_y = 320, hud_clear_w = 250, hud_clear_h = 90;
     /* hosted_vpp_scale: hosted, the host's part is made by the decoder's VPP
@@ -172,7 +172,7 @@ struct FeedStatus {
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     unsigned hud_zoom_pct = 100;   /* the HUD map's zoom setting */
     unsigned hud_zoom_used = 100;  /* and the zoom its box takes (hud_zoom_cap) */
-    bool hud_clear = false;           /* the HUD map's speed patch, in the HUD scene's pixels */
+    bool hud_clear = false;           /* the HUD map's speed patch, in the HUD scene's pixels, held inside it */
     unsigned hud_clear_x = 110, hud_clear_y = 320, hud_clear_w = 250, hud_clear_h = 90;
 };
 
@@ -237,6 +237,12 @@ public:
     /* The HUD map's speed patch (FeedConfig::hud_clear*), at once: the same
      * layer, the newest picture scaled again. */
     void set_hud_clear(bool on, unsigned x, unsigned y, unsigned w, unsigned h);
+    /* The speed patch's rectangle where it is: FeedConfig::hud_clear_x, _y,
+     * _w and _h held inside the HUD's scene the layer was last made for (no
+     * larger than it, moved in from its right and bottom edges), so one set
+     * for iDrive 7's 800x480 HUD lands on the F Series HUD's 480x240; as set
+     * until a layer is made. */
+    MapRect hud_clear_at() const;
     /* A layer to take frames: made, and not reported disabled by
      * cluster-render. */
     bool takes_frames() const { return layer_ && !disabled(); }
@@ -328,9 +334,9 @@ private:
      * width (virt_w_). */
     crk::QuadRect quad(uint32_t tw, uint32_t th) const;
     /* On the HUD with the scaler: the frame's shape (shape_, zoom_used_)
-     * for the box q, and q made the place of the scaled picture. Above
-     * 100 % also notes the pan it shows (placed_x_). */
-    void hud_shape(crk::QuadRect *q);
+     * for the box q on a tw x th scene, and q made the place of the scaled
+     * picture. Above 100 % also notes the pan it shows (placed_x_). */
+    void hud_shape(crk::QuadRect *q, uint32_t tw, uint32_t th);
     /* The HUD's layer's place and shape again after a move or a patch: the
      * same layer, the newest picture scaled again when its shape changed. */
     void restyle();

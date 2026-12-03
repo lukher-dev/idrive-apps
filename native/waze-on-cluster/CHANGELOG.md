@@ -23,7 +23,9 @@ hud_clear_h; 250x90 at 110,320 by default, a G30 LCI's speed and
 speed-limit sign), feathered at its edges. The rectangle stays put when the
 map moves or changes size. Off by default; the app's Hide map behind BMW's
 speed checkbox and Speed area buttons set it, saved per driver profile.
-Needs the head unit's scaler (hud_scale_down).
+Needs the head unit's scaler (hud_scale_down). On the F Series HUD
+(480x240) the rectangle is held inside its smaller scene, and the app's
+Speed area row shows where it is.
 
 ## 0.14.28
 
