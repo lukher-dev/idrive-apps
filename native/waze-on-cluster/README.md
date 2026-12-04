@@ -144,7 +144,9 @@ the cluster is hidden (cluster-render README, "Guide hold"). The app's
 **Where the map shows.** The app's **Show on** sets the cluster, the HUD,
 both or neither (**Off**), at once. On the HUD the frames are scaled on the
 head unit to the size shown (**Map size**, 30 % to 135 % of the HUD's width,
-or Standard, about 57 %), moved by **Map position**, the corners rounded and a
+100 % by default, or Standard, about 57 %), moved by **Map position** (40 px
+down by default, which on a G30 takes the phone's arrival-time card below
+what the HUD shows), the corners rounded and a
 night map's background made black, which the HUD shows as nothing. Above
 100 % the map keeps its shape and its sides are cut by the HUD's edges (on
 some cars the HUD cuts them from above 85 %); at 135 % it fills the HUD's
@@ -168,7 +170,7 @@ never scaled up; the status's
 `hud_zoom_used` is the zoom in use. The default, 100 %, shows the whole
 picture, the phone's turn card and arrival-time card with it.
 
-**Hide map behind BMW's speed** (`hud_clear`, off by default) makes the HUD
+**Hide map behind BMW's speed** (`hud_clear`, on by default) makes the HUD
 map black, which the HUD shows as nothing, in a rectangle of the HUD's
 800x480 scene (`hud_clear_x` 0 to 799, `hud_clear_y` 0 to 479 from its top
 left, `hud_clear_w` 10 to 800, `hud_clear_h` 10 to 480), fading in over
@@ -178,10 +180,9 @@ map leaves it in place, and only the part of it over the map shows. On the
 F Series HUD's smaller scene (480x240, the size in cluster-render's hello)
 the rectangle is held inside it: no larger than the scene, moved in from
 its right and bottom edges, and the status reports it there. BMW
-places the speed differently on different cars' HUDs, so it is off by
-default; the default rectangle, 250x90 at 110,320, covers the current
-speed and the speed-limit sign on a 5 Series G30 LCI, the one car it was
-measured on. The app's **Speed area** buttons move and size it 10 px a
+places the speed differently on different cars' HUDs; the defaults, on and
+250x90 at 110,320, cover the current speed and the speed-limit sign on a
+5 Series G30 LCI, the one car they were measured on. The app's **Speed area** buttons move and size it 10 px a
 press; the control `{"cmd":"hud","hud_clear":"0"|"1","hud_clear_x":...}`
 takes any of the five and the status reports them. Needs `hud_scale_down`.
 

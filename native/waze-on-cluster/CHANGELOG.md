@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+HUD defaults tuned on a 5 Series G30 LCI: the HUD map 100 % of the HUD's
+width, 40 px down, which takes the phone's arrival-time card below what the
+HUD shows, and hidden behind BMW's speed (250x90 at 110,320). Settings you
+saved stay as they are.
+
 The HUD map can be zoomed in, 100 to 250 %, from the app's Map zoom
 slider: it shows the middle of the map, never scaled up, and each driver
 profile keeps its own zoom. 100 % (the default) shows the whole map as

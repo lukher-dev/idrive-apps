@@ -21,8 +21,8 @@
  * profile's own setting like the others, as are the HUD map's zoom,
  * whether and where it is hidden behind BMW's speed, whether it shows only
  * near turns and how far before a turn; a profiles.json saved before any of
- * them is taken, giving way, at 100 %, not hidden, the speed area 250x90 at
- * 110,320, always, from 1000 m. */
+ * them is taken, giving way, at 100 %, hidden behind the speed (the
+ * shipped default), the speed area 250x90 at 110,320, always, from 1000 m. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -39,7 +39,7 @@ var PROFILES = path.join(dir, 'profiles.json');
 var SAVE_MS = 200;
 var LOCAL = 'upload_kb_per_s = 3000\n';
 fs.writeFileSync(CONF, LOCAL);
-fs.writeFileSync(STATE, 'hud = 1\nhud_width_pct = 70\n');
+fs.writeFileSync(STATE, 'hud = 1\nhud_width_pct = 70\nhud_offset_y = 0\n');
 
 var ENV = Object.assign({}, process.env, {
     WOC_PATCH_SOCK: SOCK,
@@ -112,7 +112,7 @@ function state() {
 function profiles() { var t = fs.readFileSync(PROFILES, 'utf8'); try { return JSON.parse(t); } catch (e) { throw new Error(e.message + ': ' + t); } }
 function settings(cluster, hud, pct, x, y, keep, zoom, near, nearM) {
     return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0,
-        hud_zoom_pct: zoom || 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
+        hud_zoom_pct: zoom || 100, hud_clear: 1, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
         hud_near_turn: near || 0, hud_near_m: nearM || 1000 };
 }
 /* A line of map.state.conf: one of the map keys, a whole number. */
@@ -366,7 +366,7 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
      * settings (the HUD alone, standard size) survive; A's were 60 %. */
     var SHARED = settings(0, 1, 0, 0, 0);
     async function aOwn() {
-        fs.writeFileSync(STATE, 'cluster = 0\nhud = 1\n');
+        fs.writeFileSync(STATE, 'cluster = 0\nhud = 1\nhud_width_pct = 0\nhud_offset_y = 0\n');
         try { fs.unlinkSync(PROFILES); } catch (e) {}
         await start();
         await ask({ cmd: 'profile', id: A });
@@ -429,7 +429,7 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
      * it lacks (a file an earlier version wrote) is what the render takes for
      * it, its default */
     var sameKeys = function (a, b) {
-        a = Object.assign({ hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250,
+        a = Object.assign({ hud_zoom_pct: 100, hud_clear: 1, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250,
             hud_clear_h: 90, hud_near_turn: 0, hud_near_m: 1000 }, a);
         return Object.keys(b).length === Object.keys(a).length && Object.keys(b).every(function (k) { return a[k] === b[k]; });
     };
@@ -534,9 +534,9 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
     ok('started again: A\'s 135 % kept', r.ok && r.own && r.settings.hud_width_pct === 135 && state().hud_width_pct === 135,
         JSON.stringify(r));
 
-    /* Hidden behind the speed and the speed area, per profile; a profiles.json from before them: off, 250x90 at 110,320. */
+    /* Hidden behind the speed and the speed area, per profile; a profiles.json from before them: on, 250x90 at 110,320. */
     var rectOf = function (o) { return [o.hud_clear, o.hud_clear_x, o.hud_clear_y, o.hud_clear_w, o.hud_clear_h].join(','); };
-    ok('a profiles.json from before hud_clear: A\'s set read off, 250x90 at 110,320', rectOf(r.settings) === '0,110,320,250,90',
+    ok('a profiles.json from before hud_clear: A\'s set read on, 250x90 at 110,320', rectOf(r.settings) === '1,110,320,250,90',
         JSON.stringify(r));
     r = await ask({ cmd: 'hud-clear', on: 1, profile: A, own: 1 });
     var r2 = await ask({ cmd: 'hud-clear-rect', x: 130, y: 300, w: 200, h: 80, profile: A, own: 1 });
@@ -544,8 +544,8 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
         await when(function () { return rectOf(state()) === '1,130,300,200,80' && rectOf(profiles().own[A]) === '1,130,300,200,80'; }),
         JSON.stringify(profiles()));
     r = await ask({ cmd: 'profile', id: B });
-    ok('B without its own: off, 250x90 at 110,320', r.ok && !r.own && rectOf(r.settings) === '0,110,320,250,90' &&
-        await when(function () { return rectOf(state()) === '0,110,320,250,90'; }), JSON.stringify(r));
+    ok('B without its own: on, 250x90 at 110,320', r.ok && !r.own && rectOf(r.settings) === '1,110,320,250,90' &&
+        await when(function () { return rectOf(state()) === '1,110,320,250,90'; }), JSON.stringify(r));
     r = await ask({ cmd: 'profile', id: A });
     ok('back to A: hidden, 200x80 at 130,300', r.ok && r.own && rectOf(r.settings) === '1,130,300,200,80' &&
         await when(function () { return rectOf(state()) === '1,130,300,200,80'; }), JSON.stringify(r));

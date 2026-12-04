@@ -88,22 +88,25 @@ The app is in the head unit's display language.
   an app that sends none, such as Waze, the map never shows.
 - **HUD map settings:** opens a page with the map's size, zoom and place,
   and how far before a turn it shows:
-  - **Map size:** how wide the map is on the HUD, up to 135 %. Above 100 %
-    the HUD's edges cut the map's sides (on some cars already above 85 %).
+  - **Map size:** how wide the map is on the HUD, up to 135 %, 100 % by
+    default. Above 100 % the HUD's edges cut the map's sides (on some cars
+    already above 85 %).
   - **Map zoom:** a closer part of the map on the HUD, 100 % (the whole map,
     the default) to 250 %. The map is never scaled up, so a wide HUD map
     takes less zoom: the row shows the zoom in use.
   - **Map position:** where the map sits on the HUD, moved by **Move map
-    left / right / up / down** and back with **Centre map**. Above 100 %,
-    left and right slide the map inside the HUD.
+    left / right / up / down** and back with **Centre map**; 40 px down by
+    default, which on a G30 takes the phone's arrival-time card below what
+    the HUD shows. Above 100 %, left and right slide the map inside the HUD.
   - **Show from … before a turn:** how far before a turn the map appears
     with **Show HUD map only near turns**, 200 m to 2 km (in metres also
     where the car shows miles).
 - **Speed area:** opens a page for the area of the HUD where BMW shows your
   speed:
-  - **Hide map behind BMW's speed:** ticked, the map is hidden in that area,
-    so BMW's speed readout stays readable. Off by default: BMW's speed sits
-    in a different place on different cars' HUDs.
+  - **Hide map behind BMW's speed:** ticked (the default), the map is
+    hidden in that area, so BMW's speed readout stays readable. BMW's speed
+    sits in a different place on different cars' HUDs: the default area is
+    a G30's.
   - **Speed area** shows the area's size and place in HUD pixels (250x90 at
     110,320 by default, where a 5 Series G30 LCI shows the speed and the
     speed-limit sign); **Move speed area left / right / up / down** and

@@ -657,9 +657,9 @@ void define_keys(Config *cfg)
     cfg->define("cluster", "1");
     cfg->define("hud", "0");
     cfg->define("hud_fps", "10");
-    cfg->define("hud_width_pct", "0");
+    cfg->define("hud_width_pct", "100");
     cfg->define("hud_offset_x", "0");
-    cfg->define("hud_offset_y", "0");
+    cfg->define("hud_offset_y", "40");
     cfg->define("hud_keep_shown", "0");
     cfg->define("hud_zoom_pct", "100");
     cfg->define("hud_crop_cx_pm", "500");
@@ -670,7 +670,7 @@ void define_keys(Config *cfg)
     cfg->define("hud_scale_down", "1");
     cfg->define("hud_round_corners", "1");
     cfg->define("hud_black_background", "1");
-    cfg->define("hud_clear", "0");
+    cfg->define("hud_clear", "1");
     cfg->define("hud_clear_x", "110");
     cfg->define("hud_clear_y", "320");
     cfg->define("hud_clear_w", "250");

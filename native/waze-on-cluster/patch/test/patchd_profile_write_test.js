@@ -124,7 +124,7 @@ function settings(cluster, hud, pct, x, y, keep, near, nearM) {
 }
 /* The map keys added after the first sets were saved, at their defaults: a
  * set saved without them (as an earlier release saves it) is read with them. */
-var LATER = { hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
+var LATER = { hud_zoom_pct: 100, hud_clear: 1, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
     hud_near_turn: 0, hud_near_m: 1000 };
 function full(s) {
     var o = Object.assign({}, s);
