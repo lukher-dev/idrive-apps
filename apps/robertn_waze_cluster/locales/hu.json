@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Várakozás kanyarra",
     "No turn data": "Nincs kanyaradat",
-    "Arrival time on the cluster": "Érkezési idő a műszerfalon"
+    "Turn and arrival cards on the cluster": "Kanyarodási kártyák és érkezési idő a műszerfalon"
   }
 }

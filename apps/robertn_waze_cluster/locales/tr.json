@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Dönüş bekleniyor",
     "No turn data": "Dönüş verisi yok",
-    "Arrival time on the cluster": "Göstergede varış saati"
+    "Turn and arrival cards on the cluster": "Göstergede dönüş kartları ve varış saati"
   }
 }

@@ -4,8 +4,8 @@ Shows your phone's navigation map on the instrument cluster of a BMW with
 iDrive 7. It can also show it on the head-up display (experimental).
 
 - **CarPlay:** Waze, Apple Maps or Google Maps. During a route, Apple Maps
-  and Google Maps can also show their arrival-time card on the cluster
-  (**Arrival time on the cluster**, below).
+  and Google Maps can also show their turn card and arrival-time card on the
+  cluster (**Turn and arrival cards on the cluster**, below).
 - **Android Auto:** Google Maps.
 
 Whether your car and its software are supported can differ for CarPlay and
@@ -119,10 +119,12 @@ The app is in the head unit's display language.
 - **Status:** whether the map is on for that phone type.
 - **Patch** and **Remove patch:** see
   [above](#do-i-need-to-press-patch-or-remove-patch).
-- **Arrival time on the cluster** (CarPlay only): whether the cluster map
-  shows the phone's arrival-time card. On by default. Offered while CarPlay
-  is patched; a change applies the patch again and takes effect after the
-  head unit restarts.
+- **Turn and arrival cards on the cluster** (CarPlay only): whether the
+  phone draws its turn card and arrival-time card on the cluster map. On by
+  default. Unticked, CarPlay asks the phone for the map alone. Offered while
+  CarPlay is patched; a change applies the patch again and takes effect
+  after the head unit restarts. The HUD shows the cluster's picture, so this
+  applies to the HUD map too.
 - **CarPlay Wi-Fi** (CarPlay only): the Wi-Fi band your iPhone uses.
 - **Android Auto map** (Android Auto only): opens a page with **Cluster map
   zoom** and:

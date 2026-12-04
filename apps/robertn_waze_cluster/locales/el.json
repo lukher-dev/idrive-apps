@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Αναμονή για στροφή",
     "No turn data": "Δεν υπάρχουν δεδομένα στροφών",
-    "Arrival time on the cluster": "Ώρα άφιξης στα όργανα"
+    "Turn and arrival cards on the cluster": "Κάρτες στροφής και ώρα άφιξης στα όργανα"
   }
 }

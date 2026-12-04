@@ -43,10 +43,13 @@ the card was missing, or in the top-left corner and drawn large. The patch
 tells the iPhone a larger cluster size and gives its cards a taller area;
 an update applies it again, in effect from the next head-unit start.
 
-The arrival-time card on CarPlay's cluster map is now a setting, on by
-default as before: the app's Arrival time on the cluster checkbox turns it
-off. A change waits for the next head-unit start; CarPlay keeps running
-until then, so audio and navigation are not cut.
+The phone's turn card and arrival-time card on CarPlay's cluster map are
+now one setting, on by default as before: the app's Turn and arrival cards
+on the cluster checkbox turns both off, and CarPlay then asks the phone for
+its map-only cluster page. A change waits for the next head-unit start;
+CarPlay keeps running until then, so audio and navigation are not cut. The
+choice the fork's 0.10.20-0.10.21 saved is kept, and a carplay those
+releases patched in the file with either page is put back as it ships.
 
 ## 0.14.28
 

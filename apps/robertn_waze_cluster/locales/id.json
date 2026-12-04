@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Menunggu belokan",
     "No turn data": "Tidak ada data belokan",
-    "Arrival time on the cluster": "Waktu tiba di panel"
+    "Turn and arrival cards on the cluster": "Kartu belok dan waktu tiba di panel"
   }
 }

@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Venter på et sving",
     "No turn data": "Ingen svingdata",
-    "Arrival time on the cluster": "Ankomsttid i instrumentpanel"
+    "Turn and arrival cards on the cluster": "Svinganvisninger og ankomsttid i instrumentpanel"
   }
 }

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* patchd's arrival-time card on CarPlay's cluster map ({"cmd":"carplay-eta"}):
- * on by default, as every release since 0.10.4 writes the ShowUI URL edit,
- * also with a file that holds neither "on" nor "off"; the choice saved in
- * carplay-eta (0644) and reported as `eta` in every status; a bad value
- * refused with nothing written; the choice kept across a restart. Without
- * the patch on nothing is planned. Refused before anything is saved on a
- * head unit that refuses our parts and for a carplay CarPlay's Patch button
- * is refused for (not patchable). With the patch on (CarPlay's Patch
- * button's plan waiting for the next head-unit start, or in effect) it is
- * planned again from the record's arguments, its --eta replaced, and waits
+/* patchd's turn and arrival cards on CarPlay's cluster map
+ * ({"cmd":"carplay-turns"}): on by default, as every release since 0.10.4
+ * writes the ShowUI URL edit with the arrival-time card, also with a file
+ * that holds neither "on" nor "off"; the choice saved in carplay-turns
+ * (0644) and reported as `turns` in every status; a bad value refused with
+ * nothing written; the choice kept across a restart. Without the patch on
+ * nothing is planned. Refused before anything is saved on a head unit that
+ * refuses our parts and for a carplay CarPlay's Patch button is refused for
+ * (not patchable). With the patch on (CarPlay's Patch button's plan waiting
+ * for the next head-unit start, or in effect) it is planned again from the
+ * record's arguments, its --eta and --turns replaced (both yes: the root
+ * path with the arrival-time card; both no: the map-only page), and waits
  * for the next head-unit start: carplay is never restarted for it, even
  * where patchd may restart it (carplay in recmgr's list at boot, the
  * tool's drop-in loaded). A choice saved but not planned again (another
@@ -19,9 +21,9 @@
  * patchd.js and carplay_patch.js on a synthetic build
  * (synthetic_carplay.js), with a fake systemctl that records every call, a
  * fake /proc (carplay_proc.js) and a dummy process standing in for carplay
- * (locate_test.js plans --eta on that build; patchd_patch_test.js and
- * patchd_activate_test.js plan against a carplay binary, with the
- * default). */
+ * (locate_test.js plans --eta and --turns on that build;
+ * patchd_patch_test.js and patchd_activate_test.js plan against a carplay
+ * binary, with the default). */
 'use strict';
 var car = require('./head_unit_env.js');   /* a HIGH head unit, coded KI_KOMBI_VARIANT 7, for every patcher and patchd this runs */
 var carplayProc = require('./carplay_proc.js');
@@ -35,7 +37,7 @@ var tmp = require('./tmp.js');
 var PATCHD = path.join(__dirname, '..', 'patchd.js');
 var dir = tmp.dir();
 var SOCK = path.join(dir, 'sock', 'patch.sock');
-var ETA = path.join(dir, 'carplay-eta');
+var CARDS = path.join(dir, 'carplay-turns');
 var REC = path.join(dir, 'inmem-carplay.json');
 var PENDING = path.join(dir, 'sock', 'activation-pending');
 var LOCK = path.join(dir, 'remount.lock');
@@ -176,9 +178,16 @@ function answer(m) { return refused(m) || settled(m); }
 
 /* The record of the patch in memory, and what its arguments say. */
 function rec() { try { return JSON.parse(fs.readFileSync(REC, 'utf8')); } catch (e) { return null; } }
-function etaValues(args) { var v = []; for (var i = 0; i < args.length; i++) if (args[i] === '--eta') v.push(args[i + 1]); return v; }
-function withoutEta(args) { var o = []; for (var i = 0; i < args.length; i++) { if (args[i] === '--eta') i++; else o.push(args[i]); } return o; }
-function plansCard(r) { return r.edits.some(function (e) { return /^showui/.test(e); }); }
+/* the values of --eta and --turns, as "eta/turns" each time both are given */
+function cardValues(args) {
+    var e = [], t = [];
+    for (var i = 0; i < args.length; i++) { if (args[i] === '--eta') e.push(args[i + 1]); if (args[i] === '--turns') t.push(args[i + 1]); }
+    return e.map(function (v, k) { return v + '/' + t[k]; }).join();
+}
+function withoutCards(args) { var o = []; for (var i = 0; i < args.length; i++) { if (args[i] === '--eta' || args[i] === '--turns') i++; else o.push(args[i]); } return o; }
+/* The ShowUI URL the plan sends the phone (its summary's writes) */
+var ETA_URL = 'maps:/car/instrumentcluster?showETA=yes', MAP_ONLY = 'maps:/car/instrumentcluster/map';
+function plansUrl(r) { return r.writes && r.writes.showui; }
 
 var passed = 0, total = 0;
 function ok(name, cond, detail) {
@@ -191,60 +200,60 @@ function ok(name, cond, detail) {
     /* patchd's line once its socket takes connections (the file is there a moment before) */
     for (var t = 0; t < 5000 && out.split('patchd listening on').length < 2; t += 50) await sleep(50);
     var st = await session(null, settled);
-    ok('no choice saved: the status reports the card on', st.eta === 'on' && !fs.existsSync(ETA), JSON.stringify(st));
+    ok('no choice saved: the status reports the cards on', st.turns === 'on' && !fs.existsSync(CARDS), JSON.stringify(st));
     restarts();
-    st = await session({ cmd: 'carplay-eta', on: 0 }, function (m) { return settled(m) && m.eta === 'off'; });
-    ok('off: saved and reported, without the patch on nothing planned', st.eta === 'off' && fs.readFileSync(ETA, 'utf8') === 'off\n' &&
+    st = await session({ cmd: 'carplay-turns', on: 0 }, function (m) { return settled(m) && m.turns === 'off'; });
+    ok('off: saved and reported, without the patch on nothing planned', st.turns === 'off' && fs.readFileSync(CARDS, 'utf8') === 'off\n' &&
         !/applying|planned/.test(out) && rec() === null && !restarts().length, JSON.stringify(st));
-    ok('the file readable by every user (0644), whatever the umask', (fs.statSync(ETA).mode & 0o777) === 0o644, (fs.statSync(ETA).mode & 0o777).toString(8));
-    var r = await session({ cmd: 'carplay-eta', on: 2 }, refused);
-    ok('an on that is not 0 or 1 is refused, nothing written', r.cmd === 'carplay-eta' && /0 or 1/.test(r.reason) &&
-        fs.readFileSync(ETA, 'utf8') === 'off\n', JSON.stringify(r));
+    ok('the file readable by every user (0644), whatever the umask', (fs.statSync(CARDS).mode & 0o777) === 0o644, (fs.statSync(CARDS).mode & 0o777).toString(8));
+    var r = await session({ cmd: 'carplay-turns', on: 2 }, refused);
+    ok('an on that is not 0 or 1 is refused, nothing written', r.cmd === 'carplay-turns' && /0 or 1/.test(r.reason) &&
+        fs.readFileSync(CARDS, 'utf8') === 'off\n', JSON.stringify(r));
     p.kill();
     await new Promise(function (resolve) { p.on('exit', resolve); });
     try { fs.unlinkSync(SOCK); } catch (e) {}
     p = start();
     for (t = 0; t < 5000 && out.split('patchd listening on').length < 3; t += 50) await sleep(50);
     st = await session(null, settled);
-    ok('started again: the choice kept', st.eta === 'off', JSON.stringify(st));
-    st = await session({ cmd: 'carplay-eta', on: 1 }, function (m) { return settled(m) && m.eta === 'on'; });
-    ok('on: saved and reported', st.eta === 'on' && fs.readFileSync(ETA, 'utf8') === 'on\n', JSON.stringify(st));
-    fs.writeFileSync(ETA, 'no\n');
+    ok('started again: the choice kept', st.turns === 'off', JSON.stringify(st));
+    st = await session({ cmd: 'carplay-turns', on: 1 }, function (m) { return settled(m) && m.turns === 'on'; });
+    ok('on: saved and reported', st.turns === 'on' && fs.readFileSync(CARDS, 'utf8') === 'on\n', JSON.stringify(st));
+    fs.writeFileSync(CARDS, 'no\n');
     st = await session(null, settled);
-    ok('a file holding neither on nor off: the default, on', st.eta === 'on', JSON.stringify(st));
+    ok('a file holding neither on nor off: the default, on', st.turns === 'on', JSON.stringify(st));
 
     /* Refused before the choice is saved: as CarPlay's Patch button is. */
-    fs.writeFileSync(ETA, 'on\n');
+    fs.writeFileSync(CARDS, 'on\n');
     car.set(car.NONE);
-    r = await session({ cmd: 'carplay-eta', on: 0 }, answer);
+    r = await session({ cmd: 'carplay-turns', on: 0 }, answer);
     car.set(car.HIGH);
-    ok('a head unit that refuses our parts: refused, nothing saved', refused(r) && r.reason === car.REFUSED && fs.readFileSync(ETA, 'utf8') === 'on\n', JSON.stringify(r));
-    fs.writeFileSync(ETA, 'on\n');
+    ok('a head unit that refuses our parts: refused, nothing saved', refused(r) && r.reason === car.REFUSED && fs.readFileSync(CARDS, 'utf8') === 'on\n', JSON.stringify(r));
+    fs.writeFileSync(CARDS, 'on\n');
     fs.writeFileSync(TGT, Buffer.alloc(4096, 0x5a));
-    r = await session({ cmd: 'carplay-eta', on: 0 }, answer);
+    r = await session({ cmd: 'carplay-turns', on: 0 }, answer);
     fs.writeFileSync(TGT, STOCK);
     ok('a carplay the patcher does not know: refused with the conflict the Patch button is refused for, nothing saved',
-        refused(r) && /^not patchable/.test(r.reason || '') && fs.readFileSync(ETA, 'utf8') === 'on\n' && rec() === null, JSON.stringify(r));
+        refused(r) && /^not patchable/.test(r.reason || '') && fs.readFileSync(CARDS, 'utf8') === 'on\n' && rec() === null, JSON.stringify(r));
 
     /* CarPlay's Patch button (udp) where patchd may not restart carplay (no
      * drop-in loaded): planned, on trial, waiting for the next head-unit
      * start. */
-    fs.writeFileSync(ETA, 'on\n');
+    fs.writeFileSync(CARDS, 'on\n');
     setDropin(false);
     st = await session({ cmd: 'apply', panel: 'high', mode: 'udp' }, settled, true);
     var r0 = rec();
-    ok('the Patch button: planned with the card (--eta yes) and the udp sink, on trial, waiting for the next head-unit start',
-        st.carplay === 'deferred' && st.pending === 'apply' && !!r0 && r0.enabled === true && r0.trial === true &&
-        r0.args.indexOf('--sink') >= 0 && etaValues(r0.args).join() === 'yes' && plansCard(r0), JSON.stringify(st) + ' ' + JSON.stringify(r0));
+    ok('the Patch button: planned with the cards (--eta yes --turns yes, the root path with the arrival-time card) and the udp sink, on trial, ' +
+        'waiting for the next head-unit start', st.carplay === 'deferred' && st.pending === 'apply' && !!r0 && r0.enabled === true && r0.trial === true &&
+        r0.args.indexOf('--sink') >= 0 && cardValues(r0.args) === 'yes/yes' && plansUrl(r0) === ETA_URL, JSON.stringify(st) + ' ' + JSON.stringify(r0));
 
     /* patchd may restart carplay from here on. */
     setDropin(true);
     restarts();
-    st = await session({ cmd: 'carplay-eta', on: 0 }, function (m) { return settled(m) && m.eta === 'off'; });
+    st = await session({ cmd: 'carplay-turns', on: 0 }, function (m) { return settled(m) && m.turns === 'off'; });
     var r1 = rec();
-    ok('off while that plan waits: planned again from the record\'s arguments, --eta no in place of yes, still on trial',
-        !!r1 && r1.enabled === true && JSON.stringify(withoutEta(r1.args)) === JSON.stringify(withoutEta(r0.args)) && etaValues(r1.args).join() === 'no' &&
-        !plansCard(r1) && r1.planSha256 !== r0.planSha256 && r1.trial === true, JSON.stringify(r1 && r1.args));
+    ok('off while that plan waits: planned again from the record\'s arguments, --eta no --turns no in place of yes (the map-only page), still on trial',
+        !!r1 && r1.enabled === true && JSON.stringify(withoutCards(r1.args)) === JSON.stringify(withoutCards(r0.args)) && cardValues(r1.args) === 'no/no' &&
+        plansUrl(r1) === MAP_ONLY && r1.planSha256 !== r0.planSha256 && r1.trial === true, JSON.stringify(r1 && r1.args));
     ok('... carplay not restarted, though patchd may: the change waits for the next head-unit start',
         st.carplay === 'deferred' && st.pending === 'apply' && !restarts().length && dummyAlive(), JSON.stringify(st));
 
@@ -252,38 +261,38 @@ function ok(name, cond, detail) {
     try { fs.unlinkSync(PENDING); } catch (e) {}
     carplayProc.start(PROC, dummy.pid, TGT, RUN);
     st = await session(null, settled);
-    ok('after the next head-unit start: patched, the map URL edit alone (mapurl "map", not Update needed)',
-        st.state === 'patched' && st.mode === 'udp' && st.mapurl === 'map' && !st.pending && st.eta === 'off', JSON.stringify(st));
+    ok('after the next head-unit start: patched, the map-only page (mapurl "map", not Update needed)',
+        st.state === 'patched' && st.mode === 'udp' && st.mapurl === 'map' && !st.pending && st.turns === 'off', JSON.stringify(st));
 
     restarts();
-    st = await session({ cmd: 'carplay-eta', on: 1 }, function (m) { return settled(m) && m.eta === 'on'; });
+    st = await session({ cmd: 'carplay-turns', on: 1 }, function (m) { return settled(m) && m.turns === 'on'; });
     var r2 = rec();
-    ok('on with the patch in effect: planned again from the record\'s arguments (the udp sink kept), one --eta, yes',
-        !!r2 && r2.enabled === true && JSON.stringify(withoutEta(r2.args)) === JSON.stringify(withoutEta(r0.args)) && etaValues(r2.args).join() === 'yes' &&
-        plansCard(r2), JSON.stringify(r2 && r2.args));
-    ok('... carplay not restarted, though patchd may: it runs the plan without the card until the next head-unit start',
+    ok('on with the patch in effect: planned again from the record\'s arguments (the udp sink kept), one --eta and one --turns, yes',
+        !!r2 && r2.enabled === true && JSON.stringify(withoutCards(r2.args)) === JSON.stringify(withoutCards(r0.args)) && cardValues(r2.args) === 'yes/yes' &&
+        plansUrl(r2) === ETA_URL, JSON.stringify(r2 && r2.args));
+    ok('... carplay not restarted, though patchd may: it runs the plan without the cards until the next head-unit start',
         st.carplay === 'deferred' && st.pending === 'apply' && !restarts().length && dummyAlive(), JSON.stringify(st));
 
-    /* The next head-unit start: carplay runs the plan with the card. */
+    /* The next head-unit start: carplay runs the plan with the cards. */
     try { fs.unlinkSync(PENDING); } catch (e) {}
     carplayProc.start(PROC, dummy.pid, TGT, RUN);
     st = await session(null, settled);
-    ok('after that start: patched, both URL edits (mapurl "eta")', st.state === 'patched' && st.mapurl === 'eta' && !st.pending && st.eta === 'on', JSON.stringify(st));
+    ok('after that start: patched, both URL edits (mapurl "eta")', st.state === 'patched' && st.mapurl === 'eta' && !st.pending && st.turns === 'on', JSON.stringify(st));
 
     /* Off while another change holds the remount lock: saved, the plan not
      * made again. The status reads the edits against the choice saved, not
-     * the state read before it: the card's edit differs from it (no-eta,
+     * the state read before it: the ShowUI URL edit differs from it (no-eta,
      * Update needed), then and on the next connection. */
     fs.writeFileSync(LOCK, dummy.pid + '\n');
     restarts();
-    st = await session({ cmd: 'carplay-eta', on: 0 }, function (m) { return m.ev === 'status' && m.state === 'error'; });
+    st = await session({ cmd: 'carplay-turns', on: 0 }, function (m) { return m.ev === 'status' && m.state === 'error'; });
     var r3 = rec();
-    ok('off with the remount lock held: saved, not planned again, carplay not restarted', fs.readFileSync(ETA, 'utf8') === 'off\n' && !!r3 &&
+    ok('off with the remount lock held: saved, not planned again, carplay not restarted', fs.readFileSync(CARDS, 'utf8') === 'off\n' && !!r3 &&
         r3.planSha256 === r2.planSha256 && !restarts().length && dummyAlive(), JSON.stringify(st));
-    ok('... its status reads the card\'s edit against that choice (mapurl "no-eta")', st.eta === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
+    ok('... its status reads the ShowUI URL edit against that choice (mapurl "no-eta")', st.turns === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
     fs.unlinkSync(LOCK);
     st = await session(null, settled);
-    ok('... and so does the next connection\'s', st.state === 'patched' && st.eta === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
+    ok('... and so does the next connection\'s', st.state === 'patched' && st.turns === 'off' && st.mapurl === 'no-eta', JSON.stringify(st));
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {

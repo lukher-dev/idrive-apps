@@ -1434,18 +1434,19 @@ test('a patch of ours found in carplay\'s file is put back at the boot step at o
     }
 });
 
-test('that plan leaves the arrival-time card out (--eta no) where the owner turned it off (patchd\'s carplay-eta); on, missing or anything else, the arguments are the default', async () => {
+test('that plan leaves the turn and arrival cards out (--eta no --turns no) where the owner turned them off (patchd\'s carplay-turns); on, missing or anything else, the arguments are the default', async () => {
     const CODING = process.env.WOC_CODING;
-    for (const [kind, eta, off] of [['file-unproven', 'off\n', true], ['file-proven', 'off', true], ['file-unproven', null, false],
+    for (const [kind, cards, off] of [['file-unproven', 'off\n', true], ['file-proven', 'off', true], ['file-unproven', null, false],
         ['file-unproven', 'on\n', false], ['file-proven', 'no\n', false]]) {
-        const what = kind + ', carplay-eta ' + JSON.stringify(eta);
+        const what = kind + ', carplay-turns ' + JSON.stringify(cards);
         const w = makeWorld();
         w.install('carplay', kind);
-        if (eta !== null) fs.writeFileSync(path.join(w.dir, 'var', 'carplay-eta'), eta);
+        if (cards !== null) fs.writeFileSync(path.join(w.dir, 'var', 'carplay-turns'), cards);
         const { step } = await bootUp(w, 'A');
         assert.strictEqual(step.action, 'restored', what);
         const m = inmem.readRecord('carplay');
-        assert.deepStrictEqual([m.enabled, m.needsPlan, m.args], [true, true, ['--panel', 'high', '--coding', CODING].concat(off ? ['--eta', 'no'] : [])], what);
+        assert.deepStrictEqual([m.enabled, m.needsPlan, m.args],
+            [true, true, ['--panel', 'high', '--coding', CODING].concat(off ? ['--eta', 'no', '--turns', 'no'] : [])], what);
     }
 });
 

@@ -128,6 +128,6 @@
     "{0}.{1} km": "{0}.{1} km",
     "Waiting for a turn": "等待轉彎",
     "No turn data": "無轉彎資料",
-    "Arrival time on the cluster": "儀表板顯示抵達時間"
+    "Turn and arrival cards on the cluster": "儀表板顯示轉向卡片和抵達時間"
   }
 }

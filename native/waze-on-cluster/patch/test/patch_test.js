@@ -205,7 +205,7 @@ try {
         /^showui:\s+PATCHED \(ShowUI asks the phone for maps:\/car\/instrumentcluster\?showETA=yes, with the arrival-time card\)$/m.test(r.out), r.out);
     ok('status: our patch alone is not foreign', /^foreign:\s+no$/m.test(r.out), r.out);
     r = run(['verify', '--target', tgt]);
-    ok('verify: high avb exits 0 with res 1088x480, the map URL on and the ShowUI URL with ETA', r.code === 0 && /res 1088x480, map URL on, ShowUI URL with ETA$/m.test(r.out), r.out);
+    ok('verify: high avb exits 0 with res 1088x480, the map URL on and the ShowUI URL with ETA', r.code === 0 && /res 1088x480, map URL on, ShowUI URL maps:\/car\/instrumentcluster\?showETA=yes$/m.test(r.out), r.out);
     r = plan(tgt, ['--panel', 'high']);
     ok('plan refuses a patched file: it needs the pristine build on disk, no plan written', r.code !== 0 && /in memory needs the pristine build on disk/.test(r.out) && !r.plan, r.out);
 
@@ -634,7 +634,7 @@ try {
     r = run(['probe', SRC]);
     ok('probe: the documented sites, proven, patchable', r.code === 0 && /variant:\s+slot 0x2ba4f0 \(table 0x2ba4d4, 12 slots\): ORIGINAL/.test(r.out) &&
         /^mapurl:\s+string 0x257838 \(55 bytes, log 0x88aa2\), initial URL 0x7b533 \(display builder 0x2078b0\): ORIGINAL/m.test(r.out) &&
-        /^showui:\s+log text 0x2908a0 \(64 bytes\), call site 0x18188a \(11 bytes, requestStream 0x181810, URL getter 0x1fe5e0\): ORIGINAL/m.test(r.out) &&
+        /^showui:\s+log text 0x2908a0 \(68 bytes\), call site 0x18188a \(11 bytes, requestStream 0x181810, URL getter 0x1fe5e0\): ORIGINAL/m.test(r.out) &&
         /sink:\s+slot 0x2a20b0 \(59 bytes\): ORIGINAL/.test(r.out) &&
         /selfstart:\s+call 0x18176c in onSuggestUi 0x1816f0 \(setStreamStatus 0x181560, requestStream 0x181810\): ORIGINAL/.test(r.out) &&
         /res:\s+immediates 0x20ca32 0x20ca54 0x20ca66 0x20ca74 \(builder 0x20ca30\): ORIGINAL/.test(r.out) &&
@@ -665,7 +665,7 @@ try {
     ok('another build: the diff stays in the edit regions', od.length > 0 && od.every(function (x) {
         return (x >= SLOT && x < SLOT + 4) || (x >= SINK && x < SINK + SINK_LEN) || (x >= CALL && x < CALL + CALL_LEN) || inResRegion(x) || inUrls(x); }));
     r = run(['verify', '--target', ot]);
-    ok('another build: verify passes, map URL on, ShowUI URL with ETA', r.code === 0 && /IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557/.test(r.out) && /map URL on, ShowUI URL with ETA$/m.test(r.out), r.out);
+    ok('another build: verify passes, map URL on, ShowUI URL with ETA', r.code === 0 && /IC_HIGH, sink udp:\/\/127\.0\.0\.1:20557/.test(r.out) && /map URL on, ShowUI URL maps:\/car\/instrumentcluster\?showETA=yes$/m.test(r.out), r.out);
     r = run(['revert', '--target', ot, '--yes']);
     ok('another build: revert restores it byte-exact', r.code === 0 && fs.readFileSync(ot).equals(other), r.out);
 

@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Aguardando uma curva",
     "No turn data": "Sem dados de curvas",
-    "Arrival time on the cluster": "Horário de chegada no painel"
+    "Turn and arrival cards on the cluster": "Indicações de conversão e horário de chegada no painel"
   }
 }

@@ -468,16 +468,38 @@ sites is on that build's `stock` list.
 
 When CarPlay starts the cluster stream, `requestStream` (Edit 3) sends the
 phone `ShowUI(url, uuid)` with the cluster display's URL,
-`maps:/car/instrumentcluster`. Edit 6 sends
-`maps:/car/instrumentcluster?showETA=yes`: the root path, so the phone keeps
-its full cluster page, and `showETA=yes`, which asks for the arrival-time
-card during a route: Google Maps draws an ETA line on the cluster map and
-Apple Maps an arrival pill; Waze ignores it. No other option is set:
+`maps:/car/instrumentcluster`. Edit 6 sends another URL, picked by two
+options of `plan`: the arrival-time card (`--eta`) and the turn cards
+(`--turns`). patchd has one choice for both, the phone's cards on the
+cluster (`carplay-turns`), and passes it as both options, so it plans the
+first row or the last:
+
+| `--turns` | `--eta` | ShowUI URL | log text window (68 B) |
+|---|---|---|---|
+| yes | yes | `maps:/car/instrumentcluster?showETA=yes` | `mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster?showETA=yes\0lter` |
+| yes | no | stock, `maps:/car/instrumentcluster` | stock |
+| no | yes | `maps:/car/instrumentcluster/map?showETA=yes` | `mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster/map?showETA=yes\0` |
+| no | no | `maps:/car/instrumentcluster/map` | `mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster/map\0itory::alter` |
+
+By default `plan` takes `--turns yes --eta yes`, which writes the same
+bytes as every earlier release with Edit 6. The root path keeps the
+phone's full cluster page, turn card included, and `showETA=yes` asks for
+the arrival-time card during a route: Google Maps draws an ETA line on the
+cluster map and Apple Maps an arrival pill; Waze ignores it. No other option is set:
 `showSpeedLimit` would draw a second speed-limit sign beside BMW's. Newer
 BMW CarPlay builds send the same option themselves: carplay 23.12.3's
 `AlternateDisplays::setShowUiUrl()` appends `?` and carplay.conf's
 `SHOW_UI_OPTIONS` (`showCompass=user&showETA=yes&showSpeedLimit=no`) to the
 URL ShowUI sends.
+
+**Without turn cards.** `/map` is the map-content-only cluster page, the
+URL Edit 5 gives the cluster display at connect. On iOS 26.1,
+CarPlaySupport's `CPSInstrumentClusterCardViewController` has
+`initForMapContent` (`_isMapContentOnly`), which leaves out the maneuver
+(turn) card and the paused card. On the car the `/map` page showed neither
+card, with `showETA=yes` or without it, so patchd never asks for the
+`--turns no --eta yes` form; the fork's 0.10.18-0.10.20 had a second
+choice for the arrival-time card alone and dropped it for that reason.
 
 The URL is a global `std::string` (`0x556ce0`) that a static initializer
 builds from `maps:/car/instrumentcluster` (`0x2a2be4`), read through its
@@ -485,7 +507,7 @@ getter `CarPlayConstantsRepository::alternateDisplayUrl()` (`0x1fe5e0`).
 The getter has two callers: `requestStream`, which hands its `c_str()` to
 ShowUI, and the display configuration CarPlay builds at start (`0x2073d0`,
 in ConfigCollector), which keeps the URL as built. Only the ShowUI call is
-changed. Its URL needs 40 bytes in the file. ShowUI's result is checked
+changed. Its URL needs up to 44 bytes in the file. ShowUI's result is checked
 with the call's own log text, `mCinemoCarPlay->ShowUI(
 ::carplay::CarPlayConstantsRepository::alternateDisplayUrl().c_str(),
 …alternateDisplayUuid().c_str())` (`0x2908a0`, 165 bytes), read only by
@@ -495,30 +517,36 @@ loads the URL in place of calling the getter:
 
 | | offset | stock | patched |
 |---|---|---|---|
-| log text | `0x2908a0` (first 64 B) | `mCinemoCarPlay->ShowUI( ::carplay::CarPlayConstantsRepository::a` | `mCinemoCarPlay->ShowUI(\0maps:/car/instrumentcluster?showETA=yes\0` (URL at `0x2908b8`) |
+| log text | `0x2908a0` (first 68 B) | `mCinemoCarPlay->ShowUI( ::carplay::CarPlayConstantsRepository::alter` | `mCinemoCarPlay->ShowUI(\0<URL>\0`, the stock text after it (URL at `0x2908b8`) |
 | ShowUI's URL | `0x18188a` (11 B) | `e8 51 cd 07 00 4c 89 e7 48 8b 30` → `call 0x1fe5e0 ; mov rdi,r12 ; mov rsi,[rax]` | `4c 89 e7 48 8d 35 24 f0 10 00 90` → `mov rdi,r12 ; lea rsi,[0x2908b8] ; nop` |
 
-The rest of the log text (`lternateDisplayUrl().c_str(), …`) stays in place,
-read by nothing. The getter only returns the global's address, so leaving
+The window is 68 bytes, 24 for `mCinemoCarPlay->ShowUI(` and its NUL plus
+44 for the longest URL and its NUL; releases before the forms wrote the
+first 64. The rest of the log text stays in place, read by nothing. Every
+URL starts at the same byte, so the call site's bytes are the same in every
+form, and the plan writes the window from the pristine build: the form's
+bytes, then its text after them. The getter only returns the global's address, so leaving
 its call out changes nothing else; `rax` is not read before ShowUI's call
 overwrites it. Cinemo's ShowUI (`libNmeCarPlay.so`) turns the URL into a
 string and posts it to the phone as a command without waiting for the
 phone's reply, so its result, and the check that throws on an error (Edit 3,
 "Exception risk"), does not depend on the URL.
 
-**The owner's choice.** `plan --eta yes` (the default) plans the edit;
-`--eta no` leaves its sites stock. `patchd` keeps the choice in
-`/var/opt/waze-on-cluster/carplay-eta` (`on` or `off`; on when missing or
-anything else, so a patch from 0.10.4 on, which holds the edit, stays as
-it is), passes it to every plan, its own, an update's `activate` and boot
-recovery's after it put back a patch in the file, and reports it as `eta`
-in its status. The app's **Arrival time on the cluster** checkbox sends
-`{"cmd":"carplay-eta","on":0|1}`. patchd refuses it, with nothing saved,
+**The owner's choice.** `patchd` keeps the cards choice in
+`/var/opt/waze-on-cluster/carplay-turns` (`on` or `off`; on when missing or
+anything else, so a patch from 0.10.4 on, which holds the edit with the
+arrival-time card, stays as it is; the fork's 0.10.20-0.10.21 kept it in
+the same file), passes it as `--eta` and `--turns` to every plan, its own,
+an update's `activate` and boot recovery's after it put back a patch in
+the file (which passes `--eta no --turns no` for off and the defaults
+otherwise), and reports it as `turns` in its status. The app's **Turn and
+arrival cards on the cluster** checkbox sends
+`{"cmd":"carplay-turns","on":0|1}`. patchd refuses it, with nothing saved,
 where it refuses CarPlay's Patch button: on a head unit that refuses our
 parts, and for a carplay the patcher does not know or another tool
 changed. Otherwise it saves the choice and, with the patch on, plans it
 again with the arguments in the plan's record (without one, the Patch
-button's), their `--eta` replaced.
+button's), their `--eta` and `--turns` replaced.
 CarPlay is never restarted for it, not even where patchd may restart it:
 the new plan waits for the next head-unit start (`Patched after
 restart`). A change that makes the plan differ puts it on trial again,
@@ -536,9 +564,10 @@ already asks for the card.
 
 - The log text: the one string starting `mCinemoCarPlay->ShowUI(`, reading
   as `mCinemoCarPlay->ShowUI( ::…CarPlayConstantsRepository::alternateDisplayUrl().c_str(), `
-  and more (stock) or as the patched 64 bytes. One `lea`, in requestStream,
-  loads it; nothing else loads any byte of its first 64 but, patched, the
-  call site's `lea` at the URL; no RELA addend points into them.
+  and more (stock) or as one of the forms above (its bytes, with no NUL
+  after them where a longer form ends). One `lea`, in requestStream, loads
+  it; nothing else loads any byte of its first 68 but, patched, the call
+  site's `lea` at the URL; no RELA addend points into them.
 - The URL getter: `maps:/car/instrumentcluster` found once as its own
   string, loaded once, by `lea rsi,[S] ; [mov rdx,r64 ;] lea rdi,[G] ;
   call` building the global G, which no other `lea rdi` builds. The same
@@ -561,23 +590,27 @@ build where it is not found gets the other edits without it, `status` and
 `probe` show `showui: NOT APPLIED (ShowUI URL: <reason>)`, and `patchd`
 reports `mapurl: "map"` for a patch holding Edit 5 alone.
 
-One site patched and the other not, or a site holding the patched bytes up
-to some byte and the stock bytes after it, or the reverse (a write cut
-short; in the log text, a NUL at either of the patched form's NULs, where
-the stock text has none), reads as unrecognised (`ShowUI URL: partly
-patched`): `apply` refuses it and `revert` writes the whole backup. A
-region-wise `revert` also restores the backup's ShowUI URL sites wherever
-the target holds the patched bytes there. Every mode and both panels apply
-it. An apply over a patch without it adds its sites, and Edit 5's where
-they are stock or hold the URL with ETA. `status` shows `showui: ORIGINAL
-(…)` or `PATCHED (…)`, and `verify` `ShowUI URL stock` or `with ETA`.
-`patchd` reports `mapurl: "eta"` when both are in place and the card is
-chosen on; `"map"` when Edit 5 is in place, Edit 6 stock and the card
-chosen off; `"no-eta"`, for which the app shows `Status: Update needed`,
-when Edit 5 holds the URL with ETA, Edit 6 is in place without Edit 5, or
-Edit 6 differs from the choice; `"off"` when both are stock, as in a patch
-of a release without Edit 5, which an update's `activate` brings up to
-date.
+One site patched and the other not, or a site holding one form's bytes up
+to some byte and another form's or the stock bytes after it (a write cut
+short; in the log text, a NUL at byte 23, 55, 63 or 67, where a form ends
+and the stock text has none, unless the window holds a form whole with the
+NUL inside it), reads as unrecognised (`ShowUI URL: partly patched`), as
+does the longest form with only its first 64 bytes put back: an earlier
+release's patch in the file like that is put back by writing the whole
+backup. A region-wise `revert` also restores the backup's ShowUI URL sites,
+the whole window, wherever the target holds a form's bytes there, so a
+carplay the fork's 0.10.20-0.10.21 patched in the file with any form is put
+back as it ships; carplay 22.28.3's `stock` list covers the 68 bytes for a
+revert without the backup. Every mode and both panels plan it. `status`
+and `overlay` show `showui: ORIGINAL (…)` or `PATCHED (ShowUI asks the
+phone for <URL>, …)`, and `verify` `ShowUI URL stock` or `ShowUI URL
+<URL>`. `patchd` reports `mapurl: "eta"` or `"map"` when the URL edits are
+what a plan writes for the choice (with the cards or without);
+`"no-eta"`, for which the app shows `Status: Update needed`, when Edit 6
+holds another URL than the choice asks for or is stock, when Edit 5 holds
+the URL with ETA, or when Edit 5 is stock and Edit 6 is not; `"off"` when
+both are stock, as in a patch of a release without Edit 5, which an
+update's `activate` brings up to date.
 
 carplay 23.12.3 has `setShowUiUrl`, so the edit does not apply there (nor
 do Edits 2–4, whose sites it lacks). On carplay 21.27.4 `probe` says
@@ -869,8 +902,8 @@ loader honours the preload; the library and plan are world-readable.
 next starts. `patchd` restarts carplay itself where it may (above,
 "Activation": SIGKILL with the run recorded, then start), so CarPlay's
 Patch and Remove patch buttons need no head-unit start there. Install,
-removal and a change of the arrival-time card (Edit 6, "The owner's
-choice") never restart it.
+removal and a change of the cards choice (Edit 6, "The owner's choice")
+never restart it.
 
 | On disk before the install | `activate` | Head-unit starts to get the map |
 |---|---|---|
@@ -1145,15 +1178,17 @@ service runs as it ships, its status reads it not patched, and its
 `activate` plans its own patch over the same record and plan files
 (`rollback_test.js`).
 
-**The arrival-time card.** No earlier release reads `carplay-eta`. From
-0.10.4 on each writes or plans Edit 6 wherever the build has its sites,
-so after a rollback to one of them the card is back, whatever the owner
-chose. A release from 0.11.0 to 0.14.28 that meets this version's record
-(the cases left open above) plans again with the record's arguments,
-`--eta no` included: its patcher takes `--eta` and its value as positional
-arguments after `plan` and ignores them, so that plan holds Edit 6 too.
-The choice stays in the file, and this version, installed again, plans
-with it.
+**The cards choice.** No upstream release reads `carplay-turns`; the
+fork's 0.10.20-0.10.21 do, and write the form it chose into the file. From
+0.10.4 on each upstream release writes or plans Edit 6 with the
+arrival-time card wherever the build has its sites, so after a rollback to
+one of them the cards are back, whatever the owner chose. A release from
+0.11.0 to 0.14.28 that meets this version's record (the cases left open
+above) plans again with the record's arguments, `--eta no --turns no`
+included: its patcher takes them and their values as positional arguments
+after `plan` and ignores them, so that plan holds Edit 6 with the card
+too. The choice stays in the file, and this version, installed again,
+plans with it.
 
 **Android Auto.** Every release from 0.8.0 to 0.12.1 writes its Android
 Auto patch to aapd and aapd.conf, with backups; 0.8.0–0.10.10 the

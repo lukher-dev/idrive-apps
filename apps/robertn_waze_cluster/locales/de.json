@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Warten auf Abbiegehinweis",
     "No turn data": "Keine Abbiegedaten",
-    "Arrival time on the cluster": "Ankunftszeit im Kombi"
+    "Turn and arrival cards on the cluster": "Abbiegekarten und Ankunftszeit im Kombi"
   }
 }

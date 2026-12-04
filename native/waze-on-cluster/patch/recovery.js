@@ -139,11 +139,11 @@ function targets(o) {
             /* our edits in the file beside another change (a conflict) */
             foreignIn: function () { return require('./carplay_patch.js').foreignIn(o.carplay); },
             /* the plan's arguments for a patch in the file put back (drec, its
-             * record), without the arrival-time card where the owner turned it
-             * off (patchd's carplay-eta) */
+             * record), without the phone's turn and arrival cards where the
+             * owner turned them off (patchd's carplay-turns) */
             planArgs: function (drec) {
-                var eta = ''; try { eta = fs.readFileSync(path.join(dir, 'carplay-eta'), 'utf8').trim(); } catch (e) {}
-                return ['--panel', 'high', '--coding', CODING].concat(eta === 'off' ? ['--eta', 'no'] : []);
+                var cards = ''; try { cards = fs.readFileSync(path.join(dir, 'carplay-turns'), 'utf8').trim(); } catch (e) {}
+                return ['--panel', 'high', '--coding', CODING].concat(cards === 'off' ? ['--eta', 'no', '--turns', 'no'] : []);
             },
             check: function (i, cur) {
                 if (!exists(o.carplay + '.woc-orig')) return null;

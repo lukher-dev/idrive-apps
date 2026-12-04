@@ -299,7 +299,7 @@ class FakePatch extends LineServer {
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
         this.safe = null;   /* and its safe area: "WxH+X+Y" */
         this.mapurl = undefined;   /* the map URL edit: 'eta' | 'no-eta' | 'off' | null; undefined: a daemon that does not send it */
-        this.eta = 'on';           /* the arrival-time card chosen: 'on' (patchd's default) | 'off'; undefined: a daemon without the choice */
+        this.turns = 'on';         /* the turn and arrival cards chosen: 'on' (patchd's default) | 'off'; undefined: a daemon without the choice */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
         this.pending = null;  /* 'apply' | 'revert': the change waiting for a head-unit start */
         this.conflict = null; /* why the install left carplay as it was */
@@ -368,7 +368,7 @@ class FakePatch extends LineServer {
 
     _status() {
         return { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
-            res: this.res, safe: this.safe, mapurl: this.mapurl, eta: this.eta, carplay: this.carplay, reason: this.reason,
+            res: this.res, safe: this.safe, mapurl: this.mapurl, turns: this.turns, carplay: this.carplay, reason: this.reason,
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
@@ -513,14 +513,14 @@ class FakePatch extends LineServer {
                 this.log('apply done');
                 this._broadcast(this._status());
             }, STEP_MS);
-        } else if (msg.cmd === 'carplay-eta' && this.eta !== undefined) {
-            if (this.failEta) {
+        } else if (msg.cmd === 'carplay-turns' && this.turns !== undefined) {
+            if (this.failTurns) {
                 /* the choice not saved: an error, the choice it holds */
-                this._broadcast(Object.assign(this._status(), { state: 'error', reason: 'carplay-eta: not saved' }));
+                this._broadcast(Object.assign(this._status(), { state: 'error', reason: 'carplay-turns: not saved' }));
                 return;
             }
             /* the choice saved; a patch on disk applied again, CarPlay taking it at the next head-unit start */
-            this.eta = msg.on ? 'on' : 'off';
+            this.turns = msg.on ? 'on' : 'off';
             if (this.state !== 'patched') {
                 this._broadcast(this._status());
                 return;
@@ -530,7 +530,7 @@ class FakePatch extends LineServer {
             this._broadcast(this._status());
             this._timer = setTimeout(() => {
                 this.busy = false;
-                this.mapurl = this.eta === 'on' ? 'eta' : 'map';
+                this.mapurl = this.turns === 'on' ? 'eta' : 'map';
                 this.carplay = 'deferred';
                 this.pending = 'apply';
                 this.reason = 'patch written; takes effect at the next head-unit start';

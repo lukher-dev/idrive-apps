@@ -316,7 +316,7 @@ async function main() {
         'wocHeadHud HUD', 'wocHud HUD map: —', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudNearTurn Show HUD map only near turns',
         'wocHudMapPage HUD map settings', 'wocSpeedPage Speed area',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch',
-        'wocCpEta Arrival time on the cluster', 'wocWifi ', 'wocWifiHint ',
+        'wocCpTurns Turn and arrival cards on the cluster', 'wocWifi ', 'wocWifiHint ',
         'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch', 'wocAaPage Android Auto map',
         'wocRestart Restart head unit', 'wocRestartStatus '],
         'the main page: four sections, in order');
@@ -420,7 +420,7 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaPage', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCpEta',
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaPage', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocCpTurns',
             'wocDisable', 'wocEnable', 'wocGuide', 'wocHudCentre', 'wocHudClear', 'wocHudClearDown', 'wocHudClearLeft', 'wocHudClearNarrower',
             'wocHudClearRight', 'wocHudClearShorter', 'wocHudClearTaller', 'wocHudClearUp', 'wocHudClearWider', 'wocHudDown', 'wocHudKeep',
             'wocHudLeft', 'wocHudMapPage', 'wocHudNearTurn', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile', 'wocRestart',
@@ -436,8 +436,8 @@ async function main() {
 
         await until('patched: CarPlay\'s Remove patch button enabled, CarPlay\'s Patch button greyed', () => byName.wocDisable.enabled === true &&
             byName.wocEnable.enabled === false);
-        await until('patched: Arrival time on the cluster enabled, ticked by default', () => byName.wocCpEta.enabled === true &&
-            byName.wocCpEta.selected === true && byName.wocCpEta.text === 'Arrival time on the cluster');
+        await until('patched: Turn and arrival cards on the cluster enabled, ticked by default', () => byName.wocCpTurns.enabled === true &&
+            byName.wocCpTurns.selected === true && byName.wocCpTurns.text === 'Turn and arrival cards on the cluster');
         byName.wocDisable.emit('action');
         await until('reverted', () => patch.count('revert') === 1 && !patch.busy && patch.state === 'original');
         await until('original: CarPlay\'s Patch button enabled, CarPlay\'s Remove patch button greyed', () => byName.wocEnable.enabled === true &&

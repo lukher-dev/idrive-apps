@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Čeká se na odbočku",
     "No turn data": "Žádná data o odbočkách",
-    "Arrival time on the cluster": "Čas příjezdu na štítu"
+    "Turn and arrival cards on the cluster": "Karty odbočení a čas příjezdu na štítu"
   }
 }

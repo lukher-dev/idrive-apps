@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} км",
     "Waiting for a turn": "Очікування повороту",
     "No turn data": "Немає даних про повороти",
-    "Arrival time on the cluster": "Час прибуття на приладах"
+    "Turn and arrival cards on the cluster": "Підказки поворотів і час прибуття на приладах"
   }
 }

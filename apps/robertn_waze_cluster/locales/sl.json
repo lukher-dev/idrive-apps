@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Čakanje na zavoj",
     "No turn data": "Ni podatkov o zavojih",
-    "Arrival time on the cluster": "Čas prihoda na armaturi"
+    "Turn and arrival cards on the cluster": "Kartice zavijanja in čas prihoda na armaturi"
   }
 }

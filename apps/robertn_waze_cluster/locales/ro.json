@@ -126,6 +126,6 @@
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Se așteaptă un viraj",
     "No turn data": "Fără date despre viraje",
-    "Arrival time on the cluster": "Ora sosirii pe bord"
+    "Turn and arrival cards on the cluster": "Indicații de viraj și ora sosirii pe bord"
   }
 }
