@@ -118,6 +118,13 @@
     "Speed area shorter": "Area velocità più bassa",
     "Speed area": "Area velocità",
     "HUD map settings": "Impostazioni mappa HUD",
-    "Android Auto map": "Mappa Android Auto"
+    "Android Auto map": "Mappa Android Auto",
+    "Show HUD map only near turns": "Mappa HUD solo vicino alle svolte",
+    "Show from {0} before a turn": "Mostra da {0} prima della svolta",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "In attesa di una svolta",
+    "No turn data": "Nessun dato sulle svolte"
   }
 }

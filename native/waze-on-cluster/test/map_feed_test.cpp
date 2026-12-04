@@ -852,6 +852,109 @@ static void hud_clear_resized()
        hud_shows(scaled(480, 212, 20, 16, 100, 60)) && reported(20, 30, 100, 60));
 }
 
+/* The HUD map only near turns (FeedConfig::hud_near_turn): the HUD's layer
+ * hidden, its slot let go, until the app says a turn is near, and again
+ * when it says it is past or stops saying so for hud_near_expire_ms; the
+ * cluster's map never follows it; off, the HUD as always. */
+static void near_turns()
+{
+    const std::vector<uint8_t> f1 = atlas(21), f2 = atlas(22);
+    const uint64_t kStock = 0x01000101, kMap = 0x010004f0, kHud = 0x01000400;
+    Rig b(false, 6000, false, true, true);
+    b.feed.reset();
+    b.start();
+    b.port.stock_map(0x100, kStock);
+    FeedConfig fc;
+    fc.socket = b.path;
+    fc.video.level_bits = 0;
+    fc.hud_near_turn = true;
+    fc.hud_near_expire_ms = 10000;
+    MapFeeds feeds(fc, true, true, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0 && feeds.wants_frames()) {
+                spare.assign(frame->begin(), frame->end());
+                spare[(size_t)(t / 65) % 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) || (feeds.hud_feed() && feeds.hud_feed()->wants_write());
+                const bool busy = scaling(feeds, b.now);
+                if (busy)
+                    usleep(1000);
+                /* as main's loop polls the feeds: with their sockets' revents */
+                std::vector<pollfd> ffds;
+                const size_t ffirst = feeds.poll_fds(&ffds);
+                ::poll(ffds.data(), ffds.size(), 0);
+                feeds.poll(b.now, ffds, ffirst);
+                if (round > 0 && n <= 0 && !pending && !busy)
+                    break;
+            }
+        }
+    };
+    const auto status_of = [&](uint64_t slot, uint64_t content) -> int {
+        const crs::SlotInfo *r = b.port.row(slot, content);
+        return r ? (int)r->map_status : -1;
+    };
+    const auto map_up = [&]() { return status_of(0x100, kMap) == 1; };
+    const auto hud_up = [&]() { return status_of(0x323, kHud) == 1; };
+
+    pump(2000, &f1);
+    FeedStatus st = feeds.status("decode");
+    ok("near turns, at start: the cluster's map up, the HUD's hidden and its slot not asked for, waiting for a turn",
+       map_up() && !hud_up() && st.hud_near_turn && !st.hud_gate && st.hud_state == "turn_wait" && st.state == "showing");
+
+    feeds.set_turn_near(true, b.now);
+    pump(2000, &f2);
+    st = feeds.status("decode");
+    ok("a turn near: the HUD's map shown in its slot", hud_up() && st.hud_gate && st.hud_state == "showing" && map_up());
+
+    feeds.set_turn_near(false, b.now);
+    pump(5000, &f1);
+    st = feeds.status("decode");
+    ok("past the turn: the HUD's slot let go after its linger, the cluster's map still up",
+       !hud_up() && !st.hud_gate && st.hud_state == "turn_wait" && map_up());
+
+    feeds.set_turn_near(true, b.now);
+    pump(6000, &f2);
+    feeds.set_turn_near(true, b.now);
+    pump(6000, &f1);
+    ok("near said again within hud_near_expire_ms: still shown", hud_up() && feeds.status("decode").hud_gate);
+    pump(10000, &f2);
+    st = feeds.status("decode");
+    ok("near not said again for hud_near_expire_ms: hidden, its slot let go", !hud_up() && !st.hud_gate && map_up());
+
+    feeds.set_hud_near_turn(false);
+    pump(2000, &f1);
+    st = feeds.status("decode");
+    ok("near turns off: the HUD's map shown with no turn near", hud_up() && st.hud_gate && !st.hud_near_turn &&
+                                                                 st.hud_state == "showing");
+    feeds.set_hud_near_turn(true);
+    pump(5000, &f2);
+    st = feeds.status("decode");
+    ok("near turns on again, no turn near: hidden again", !hud_up() && !st.hud_gate && st.hud_state == "turn_wait");
+
+    /* How far before a turn the HUD map shows: the app's to gate on, kept and reported, the gate as it was. */
+    ok("near turns: 1000 m before a turn by default", feeds.status("decode").hud_near_m == 1000);
+    feeds.set_hud_near_m(400);
+    pump(1000, &f1);
+    st = feeds.status("decode");
+    ok("400 m before a turn: in the status, the gate as it was", st.hud_near_m == 400 &&
+                                                                 !hud_up() && !st.hud_gate && st.hud_state == "turn_wait");
+
+    feeds.set_stream(false, false, Picture::None);
+    pump(500, nullptr);
+    ok("no stream: the HUD's state is the stream's, not waiting for a turn", feeds.status("decode").hud_state != "turn_wait");
+}
+
 /* Only what the renderer needs goes over its socket. */
 static void only_what_is_needed()
 {
@@ -1700,6 +1803,58 @@ static void renderer_hud_resized()
        again == 1 && extent(r.layer_op(), &right, &bottom) && right <= 480 && bottom <= 240 && layers >= 1);
 }
 
+/* The HUD map only near turns on the F Series HUD: the layer made again for
+ * the 480x240 a later hello reports (cluster-render's hud target moved to
+ * slot 0x373) keeps the gate, hidden with no turn near, and shows once one
+ * is. */
+static void near_turns_hud_resized()
+{
+    OldRenderer r;
+    r.targets = "map:1088x480,panel:1920x720,hud:800x480";
+    FeedConfig fc;
+    fc.socket = r.path;
+    fc.target = "hud";
+    fc.scale_down = false;   /* no frames come here: a layer that scales shows only with a scaled one */
+    MapFeed feed(fc);
+    feed.set_stream(true, false, Picture::Shown);
+    feed.set_gate(false);
+    int64_t now = 100000;
+    auto run = [&] {
+        for (int i = 0; i < 400; i++) {
+            now += 5;
+            r.poll();
+            feed.poll(now);
+            r.poll();
+        }
+    };
+    /* the visible flag of the last op that sets one (a layer or a set), and the layer op's right and bottom */
+    auto shown = [&r]() {
+        for (auto o = r.ops.rbegin(); o != r.ops.rend(); ++o) {
+            cr::Json j;
+            if (o->find("\"visible\"") != std::string::npos && cr::parse_json(*o, &j))
+                return j["visible"] == "1";
+        }
+        return false;
+    };
+    auto inside_f_series = [&r]() {
+        cr::Json j;
+        const std::string op = r.layer_op();
+        return !op.empty() && cr::parse_json(op, &j) &&
+               std::strtoul(j["x"].c_str(), nullptr, 10) + std::strtoul(j["w"].c_str(), nullptr, 10) <= 480 &&
+               std::strtoul(j["y"].c_str(), nullptr, 10) + std::strtoul(j["h"].c_str(), nullptr, 10) <= 240;
+    };
+    run();
+    ok("near turns, HUD resized: the layer made hidden on 800x480, no turn near", !r.layer_op().empty() && !shown());
+    r.targets = "map:1088x480,panel:1920x720,hud:480x240";
+    r.hang_up();
+    run();
+    ok("near turns, HUD resized: made again inside 480x240 and still hidden, no turn near",
+       inside_f_series() && !shown());
+    feed.set_gate(true);
+    run();
+    ok("near turns, HUD resized: a turn near shows it on 480x240", inside_f_series() && shown());
+}
+
 /* An exclusive alert of another app over a target: every layer under it
  * suspended, still written by the renderer. */
 static uint32_t alert_over(cr::Client *c, const char *target)
@@ -1944,6 +2099,7 @@ int main()
     renderer_changed();
     renderer_fresh_changed();
     renderer_hud_resized();
+    near_turns_hud_resized();
     unseen_map();
     Rig r;
     r.pump(100);
@@ -2216,6 +2372,7 @@ int main()
     hud_zoom();
     hud_wide();
     hud_clear_resized();
+    near_turns();
     only_what_is_needed();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */

@@ -118,6 +118,13 @@
     "Speed area shorter": "Nopeusalue matalammaksi",
     "Speed area": "Nopeusalue",
     "HUD map settings": "HUD-kartan asetukset",
-    "Android Auto map": "Android Auto -kartta"
+    "Android Auto map": "Android Auto -kartta",
+    "Show HUD map only near turns": "HUD-kartta vain käännösten lähellä",
+    "Show from {0} before a turn": "Näytä {0} ennen käännöstä",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Odotetaan käännöstä",
+    "No turn data": "Ei käännöstietoja"
   }
 }

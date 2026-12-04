@@ -118,6 +118,13 @@
     "Speed area shorter": "Zone de vitesse plus basse",
     "Speed area": "Zone de vitesse",
     "HUD map settings": "Paramètres de la carte sur le HUD",
-    "Android Auto map": "Carte Android Auto"
+    "Android Auto map": "Carte Android Auto",
+    "Show HUD map only near turns": "Carte HUD seulement aux virages",
+    "Show from {0} before a turn": "Afficher dès {0} avant un virage",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "En attente d'un virage",
+    "No turn data": "Aucune donnée de virage"
   }
 }

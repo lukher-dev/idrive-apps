@@ -118,6 +118,13 @@
     "Speed area shorter": "Поле скорости ниже",
     "Speed area": "Поле скорости",
     "HUD map settings": "Настройки карты на HUD",
-    "Android Auto map": "Карта Android Auto"
+    "Android Auto map": "Карта Android Auto",
+    "Show HUD map only near turns": "Карта на HUD только у поворотов",
+    "Show from {0} before a turn": "Показывать за {0} до поворота",
+    "{0} m": "{0} м",
+    "{0} km": "{0} км",
+    "{0}.{1} km": "{0},{1} км",
+    "Waiting for a turn": "Ожидание поворота",
+    "No turn data": "Нет данных о поворотах"
   }
 }

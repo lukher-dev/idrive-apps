@@ -118,6 +118,13 @@
     "Speed area shorter": "Πεδίο ταχύτητας χαμηλότερο",
     "Speed area": "Πεδίο ταχύτητας",
     "HUD map settings": "Ρυθμίσεις χάρτη HUD",
-    "Android Auto map": "Χάρτης Android Auto"
+    "Android Auto map": "Χάρτης Android Auto",
+    "Show HUD map only near turns": "Χάρτης HUD μόνο κοντά σε στροφές",
+    "Show from {0} before a turn": "Εμφάνιση από {0} πριν τη στροφή",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Αναμονή για στροφή",
+    "No turn data": "Δεν υπάρχουν δεδομένα στροφών"
   }
 }

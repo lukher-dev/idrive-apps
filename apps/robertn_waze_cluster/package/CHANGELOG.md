@@ -26,6 +26,16 @@ The HUD rows say what they change: Map size, Map position, Move map left /
 right / up / down and Centre map (Size, Position, Move left / right / up /
 down and Centre before). Android Auto's Zoom row is now Cluster map zoom.
 
+Show HUD map only near turns, a checkbox in HUD: the HUD map shows only as
+a turn gets close and goes about 10 s after it, unless the next turn is
+close behind. Show from, a slider on the HUD map settings page, sets how
+far before a turn:
+200 m to 2 km, 1 km by default (motorway exits from at least 1 km). It
+reads the turns the phone's navigation sends the car: Google Maps sends
+them, Waze does not. The HUD map row reads "Waiting for a turn" until then,
+or "No turn data" when the car's turn list is not available or stops
+answering.
+
 ## 0.6.20
 
 The app opens faster and uses less background CPU and memory by preparing the Logs QR code only when Logs is opened and backing off driver-profile checks when no user is signed in.

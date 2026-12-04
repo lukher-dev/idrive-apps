@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* patchd's map settings written for a driver profile: a cluster, hud,
- * hud-size, hud-pos, hud-keep-shown, hud-zoom, hud-clear or hud-clear-rect
- * command that names the profile and set the app's page showed ("profile",
- * "own") is saved into those settings only. A write for a profile other than the one in effect, before any
+ * hud-size, hud-pos, hud-keep-shown, hud-zoom, hud-clear, hud-clear-rect,
+ * hud-near-turn or hud-near-dist command that names the profile and set the
+ * app's page showed ("profile", "own") is saved into those settings only. A write for a profile other than the one in effect, before any
  * profile is told since the start, for the own settings while the shared
  * ones are in effect or the other way round, is refused: nothing saved in
  * any profile's settings, the shared ones or map.state.conf, and the reply
@@ -118,18 +118,32 @@ function state() {
     return s;
 }
 function profiles() { return JSON.parse(fs.readFileSync(PROFILES, 'utf8')); }
-function settings(cluster, hud, pct, x, y, keep) {
-    return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0 };
+function settings(cluster, hud, pct, x, y, keep, near, nearM) {
+    return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0,
+        hud_near_turn: near || 0, hud_near_m: nearM || 1000 };
 }
 /* The map keys added after the first sets were saved, at their defaults: a
  * set saved without them (as an earlier release saves it) is read with them. */
-var LATER = { hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
+var LATER = { hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
+    hud_near_turn: 0, hud_near_m: 1000 };
 function full(s) {
     var o = Object.assign({}, s);
     Object.keys(LATER).forEach(function (k) { if (!(k in o)) o[k] = LATER[k]; });
     return o;
 }
-function same(a, b) { return JSON.stringify(full(a)) === JSON.stringify(full(b)); }
+/* the same settings, whatever order patchd gives the keys in */
+function sorted(s) {
+    var o = full(s);
+    return JSON.stringify(Object.keys(o).sort().map(function (k) { return [k, o[k]]; }));
+}
+function same(a, b) { return sorted(a) === sorted(b); }
+/* A set as an earlier release saves it: without the later keys, which
+ * patchd then reads as their defaults. */
+function earlier(s) {
+    var e = Object.assign({}, s);
+    Object.keys(LATER).forEach(function (k) { delete e[k]; });
+    return e;
+}
 /* map.state.conf's settings, in whatever order its lines are */
 function sameKeys(a, b) {
     a = full(a);
@@ -161,14 +175,15 @@ function ok(name, cond, detail) {
 var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000000000002';
 var GUEST = 'de.bmw.infotainment.personalization.UserAccountManager.guest';
 /* A with its own settings (the HUD alone, 60 %), B with its own (both, 40 %),
- * the shared ones on the cluster alone; `active` in effect. */
+ * the shared ones on the cluster alone; `active` in effect; the files as an
+ * earlier release writes them. */
 var OWN_A = settings(0, 1, 60, 0, 0), OWN_B = settings(1, 1, 40, 10, 0), SHARED = settings(1, 0, 0, 0, 0);
 function threeSets(active) {
     var own = {};
-    own[A] = OWN_A;
-    own[B] = OWN_B;
-    fs.writeFileSync(PROFILES, JSON.stringify({ shared: SHARED, own: own, active: active }) + '\n');
-    fs.writeFileSync(STATE, stateText(active ? own[active] : SHARED));
+    own[A] = earlier(OWN_A);
+    own[B] = earlier(OWN_B);
+    fs.writeFileSync(PROFILES, JSON.stringify({ shared: earlier(SHARED), own: own, active: active }) + '\n');
+    fs.writeFileSync(STATE, stateText(active ? own[active] : earlier(SHARED)));
 }
 
 (async function () {
@@ -189,7 +204,8 @@ function threeSets(active) {
     var writes = [
         { cmd: 'hud', on: 0, profile: A, own: 1 }, { cmd: 'cluster', on: 1, profile: A, own: 1 },
         { cmd: 'hud-size', hud_width_pct: 85, profile: A, own: 1 }, { cmd: 'hud-pos', hud_x: -50, hud_y: 5, profile: A, own: 1 },
-        { cmd: 'hud-keep-shown', on: 1, profile: A, own: 1 }, { cmd: 'hud', on: 0, profile: A, own: 0 },
+        { cmd: 'hud-keep-shown', on: 1, profile: A, own: 1 }, { cmd: 'hud-near-turn', on: 1, profile: A, own: 1 },
+        { cmd: 'hud-near-dist', m: 400, profile: A, own: 1 }, { cmd: 'hud', on: 0, profile: A, own: 0 },
         { cmd: 'hud', on: 0, profile: null, own: 0 }];
     var refused = [];
     for (var i = 0; i < writes.length; i++) refused.push(await ask(writes[i]));
@@ -210,11 +226,27 @@ function threeSets(active) {
         pf = profiles();
         return pf.own[B].hud_width_pct === 50 && same(pf.own[A], OWN_A) && same(pf.shared, SHARED) && state().hud_width_pct === 50;
     }), JSON.stringify(profiles()));
+    r = await ask({ cmd: 'hud-near-turn', on: 1, profile: B, own: 1 });
+    var r2 = await ask({ cmd: 'hud-near-dist', m: 600, profile: B, own: 1 });
+    ok('near turns from 600 m for B\'s own settings while B is in effect: saved into B\'s and map.state.conf only',
+        r.ok && r2.ok && r2.hud_near_m === 600 && await when(function () {
+            pf = profiles();
+            return pf.own[B].hud_near_turn === 1 && pf.own[B].hud_near_m === 600 && same(pf.own[A], OWN_A) && same(pf.shared, SHARED) &&
+                state().hud_near_turn === 1 && state().hud_near_m === 600;
+        }), JSON.stringify(profiles()));
+    before = files();
+    r = await ask({ cmd: 'hud-near-turn', on: 0, profile: A, own: 1 });
+    r2 = await ask({ cmd: 'hud-near-dist', m: 800, profile: B, own: 0 });
+    await saved();
+    ok('near turns or how far written for A, or for B\'s shared settings, while B has its own: refused with B\'s near turns from 600 m ' +
+        'in the reply, nothing saved', [r, r2].every(function (x) {
+        return x.ok === false && x.refused === 'profile' && x.settings.hud_near_turn === 1 && x.settings.hud_near_m === 600;
+    }) && files() === before, JSON.stringify([r, r2]));
     r = await ask({ cmd: 'hud-size', hud_width_pct: 70, profile: B, own: 0 });
     ok('a write for B\'s shared settings while B has its own: refused', r.ok === false && /has its own/.test(r.reason) &&
         profiles().own[B].hud_width_pct === 50 && same(profiles().shared, SHARED));
     r = await ask({ cmd: 'hud', on: 0, profile: 'a/b', own: 0 });
-    var r2 = await ask({ cmd: 'hud', on: 0, profile: B, own: 2 });
+    r2 = await ask({ cmd: 'hud', on: 0, profile: B, own: 2 });
     ok('a write naming no profile id, or own other than 0 or 1: refused', r.ok === false && /not a profile id/.test(r.reason) &&
         r2.ok === false && /own must be/.test(r2.reason));
 
@@ -277,16 +309,20 @@ function threeSets(active) {
     var st = await statusNow();
     before = files();
     r = await ask({ cmd: 'hud-size', hud_width_pct: 30 });
+    var near = [await ask({ cmd: 'hud-near-turn', on: 0 }), await ask({ cmd: 'hud-near-dist', m: 1400 })];
     await saved();
     ok('drivers with own settings: said in the status; a write without "profile" (an earlier app) refused, nothing saved',
         st.own_settings === true && r.ok === false && r.refused === 'profile' && /update Maps on cluster/.test(r.reason) &&
         r.own_settings === true && files() === before, JSON.stringify(r));
+    ok('drivers with own settings: near turns or how far without "profile" refused too, nothing saved', near.every(function (x) {
+        return x.ok === false && x.refused === 'profile' && /update Maps on cluster/.test(x.reason) && x.own_settings === true;
+    }) && files() === before, JSON.stringify(near));
     await stop();
 
     /* No driver with own settings: the shared settings are the only ones, a
      * write without "profile" is saved; the first own settings ticked are said. */
     fs.unlinkSync(PROFILES);
-    fs.writeFileSync(STATE, stateText(SHARED));
+    fs.writeFileSync(STATE, stateText(earlier(SHARED)));
     await start();
     st = await statusNow();
     r = await ask({ cmd: 'hud-size', hud_width_pct: 30 });
@@ -296,6 +332,9 @@ function threeSets(active) {
     ok('no driver with own settings: the zoom and the speed area without "profile" saved too', replies.every(function (x) { return x.ok; }) &&
         await when(function () { var t = state(); return t.hud_zoom_pct === 200 && t.hud_clear === 1 && t.hud_clear_x === 10 && t.hud_clear_h === 100; }),
         JSON.stringify(replies));
+    r = await ask({ cmd: 'hud-near-dist', m: 1400 });
+    ok('no driver with own settings: how far before a turn without "profile" saved', r.ok && r.settings.hud_near_m === 1400 &&
+        await when(function () { return state().hud_near_m === 1400; }), JSON.stringify(r));
     await ask({ cmd: 'profile', id: A });
     var told = statusNext();
     r = await ask({ cmd: 'profile-own', id: A, on: 1 });

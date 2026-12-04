@@ -27,6 +27,11 @@ Needs the head unit's scaler (hud_scale_down). On the F Series HUD
 (480x240) the rectangle is held inside its smaller scene, and the app's
 Speed area row shows where it is.
 
+The HUD map can show only near turns: hidden until the app says a turn is
+near, and hidden again when the turn is past. The app's Show HUD map only
+near turns checkbox and its Show from slider (200 m to 2 km) are saved per
+driver profile. Off by default; the cluster's map is not affected.
+
 ## 0.14.28
 
 Android Auto started again after a crash keeps touch and iDrive controller input.

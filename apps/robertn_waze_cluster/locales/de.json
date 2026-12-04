@@ -118,6 +118,13 @@
     "Speed area shorter": "Tempobereich niedriger",
     "Speed area": "Tempobereich",
     "HUD map settings": "HUD-Karteneinstellungen",
-    "Android Auto map": "Android-Auto-Karte"
+    "Android Auto map": "Android-Auto-Karte",
+    "Show HUD map only near turns": "Karte im HUD nur vor dem Abbiegen",
+    "Show from {0} before a turn": "Anzeigen ab {0} vor dem Abbiegen",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Warten auf Abbiegehinweis",
+    "No turn data": "Keine Abbiegedaten"
   }
 }

@@ -118,6 +118,13 @@
     "Speed area shorter": "Sebességmező alacsonyabb",
     "Speed area": "Sebességmező",
     "HUD map settings": "HUD-térkép beállításai",
-    "Android Auto map": "Android Auto-térkép"
+    "Android Auto map": "Android Auto-térkép",
+    "Show HUD map only near turns": "HUD-térkép csak kanyarok előtt",
+    "Show from {0} before a turn": "Megjelenítés kanyar előtt: {0}",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Várakozás kanyarra",
+    "No turn data": "Nincs kanyaradat"
   }
 }

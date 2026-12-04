@@ -118,6 +118,13 @@
     "Speed area shorter": "Area kecepatan lebih pendek",
     "Speed area": "Area kecepatan",
     "HUD map settings": "Pengaturan peta HUD",
-    "Android Auto map": "Peta Android Auto"
+    "Android Auto map": "Peta Android Auto",
+    "Show HUD map only near turns": "Peta HUD hanya dekat belokan",
+    "Show from {0} before a turn": "Tampil mulai {0} sebelum belokan",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Menunggu belokan",
+    "No turn data": "Tidak ada data belokan"
   }
 }

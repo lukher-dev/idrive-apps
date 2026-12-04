@@ -118,6 +118,13 @@
     "Speed area shorter": "속도 영역 낮게",
     "Speed area": "속도 영역",
     "HUD map settings": "HUD 지도 설정",
-    "Android Auto map": "Android Auto 지도"
+    "Android Auto map": "Android Auto 지도",
+    "Show HUD map only near turns": "회전 지점 근처에서만 HUD 지도 표시",
+    "Show from {0} before a turn": "회전 {0} 전부터 표시",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "회전 대기 중",
+    "No turn data": "회전 데이터 없음"
   }
 }

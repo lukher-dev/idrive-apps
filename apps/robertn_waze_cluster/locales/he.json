@@ -118,6 +118,13 @@
     "Speed area shorter": "אזור המהירות נמוך יותר",
     "Speed area": "אזור המהירות",
     "HUD map settings": "הגדרות המפה ב-HUD",
-    "Android Auto map": "מפת Android Auto"
+    "Android Auto map": "מפת Android Auto",
+    "Show HUD map only near turns": "מפת HUD רק ליד פניות",
+    "Show from {0} before a turn": "הצגה מ-{0} לפני הפנייה",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "ממתין לפנייה",
+    "No turn data": "אין נתוני פניות"
   }
 }

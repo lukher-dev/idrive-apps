@@ -118,6 +118,13 @@
     "Speed area shorter": "منطقة السرعة أقصر",
     "Speed area": "منطقة السرعة",
     "HUD map settings": "إعدادات خريطة HUD",
-    "Android Auto map": "خريطة Android Auto"
+    "Android Auto map": "خريطة Android Auto",
+    "Show HUD map only near turns": "خريطة HUD قرب المنعطفات فقط",
+    "Show from {0} before a turn": "العرض من {0} قبل المنعطف",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "بانتظار منعطف",
+    "No turn data": "لا توجد بيانات منعطفات"
   }
 }

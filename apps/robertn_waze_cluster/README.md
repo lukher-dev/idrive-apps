@@ -60,8 +60,8 @@ The app is in the head unit's display language.
   (experimental)**, **Cluster and HUD (experimental)** or **Off**. The
   change is immediate. **Off** shows BMW's own content on both.
 - **Own settings for this driver:** ticked, the current driver profile
-  keeps its own Show on, HUD size, HUD zoom, HUD position and the speed
-  area.
+  keeps its own Show on, HUD size, HUD zoom, HUD position, the speed area
+  and the near-turn settings.
   Show on and the HUD settings are greyed for a moment while the page loads
   the current driver's settings. Once any driver has own settings, they are
   also greyed for a moment after a driver change and while this checkbox's
@@ -78,7 +78,15 @@ The app is in the head unit's display language.
   aside while BMW's pop-ups and lists show on the HUD (calls, Traffic
   Camera Information, the media source list). Ticked, it
   stays.
-- **HUD map settings:** opens a page with the map's size, zoom and place:
+- **Show HUD map only near turns:** ticked, the HUD map shows only while a
+  turn is close (from **Show from** on the HUD map settings page, 1 km by
+  default, and at least 1 km before a motorway exit) and goes about 10 s
+  after it, or stays on when the next turn is close behind. It reads the
+  turns your navigation app sends the car, as BMW's own HUD arrow does.
+  Google Maps sends them; Apple Maps should too, though it is untried. With
+  an app that sends none, such as Waze, the map never shows.
+- **HUD map settings:** opens a page with the map's size, zoom and place,
+  and how far before a turn it shows:
   - **Map size:** how wide the map is on the HUD, up to 135 %. Above 100 %
     the HUD's edges cut the map's sides (on some cars already above 85 %).
   - **Map zoom:** a closer part of the map on the HUD, 100 % (the whole map,
@@ -87,6 +95,9 @@ The app is in the head unit's display language.
   - **Map position:** where the map sits on the HUD, moved by **Move map
     left / right / up / down** and back with **Centre map**. Above 100 %,
     left and right slide the map inside the HUD.
+  - **Show from … before a turn:** how far before a turn the map appears
+    with **Show HUD map only near turns**, 200 m to 2 km (in metres also
+    where the car shows miles).
 - **Speed area:** opens a page for the area of the HUD where BMW shows your
   speed:
   - **Hide map behind BMW's speed:** ticked, the map is hidden in that area,
@@ -140,6 +151,8 @@ want first, then restart once.
 | The map never shows on the cluster | Set **Instrument cluster > Central display area** to **Map view**. With Route preview or Assisted Driving View the cluster's own content takes the centre. |
 | `Cluster map: Error` or `Unavailable` | [Report it](#logs-and-reporting-a-problem). |
 | `HUD map: Disabled after errors` | Update **Cluster renderer** in the Store. The cluster map keeps working. |
+| `HUD map: Waiting for a turn` | Normal with **Show HUD map only near turns**: the map shows as the next turn gets close. |
+| `HUD map: No turn data` | The car's turn list isn't available to the app, or stopped answering. Untick **Show HUD map only near turns** to have the map always, and [report it](#logs-and-reporting-a-problem). |
 | CarPlay audio cuts out and `CarPlay Wi-Fi: 2.4 GHz` | On your iPhone, turn Wi-Fi off and on. |
 
 ## Logs and reporting a problem

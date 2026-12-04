@@ -32,6 +32,7 @@ void MapFeeds::follow()
         fc.vpp_scale = false;   /* the HUD scales whole frames */
         fc.always_packed = false;   /* and goes exact (cluster map only) */
         hud_.reset(new MapFeed(fc));
+        hud_->set_gate(gate_open());
         hud_->set_stream(live_, frozen_, picture_);
         hud_->changed(id_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
@@ -162,8 +163,39 @@ bool MapFeeds::scaling_busy() const
     return (cluster_ && cluster_->scaling_busy()) || (hud_ && hud_->scaling_busy());
 }
 
+void MapFeeds::set_hud_near_turn(bool on)
+{
+    if (on == base_.hud_near_turn)
+        return;
+    base_.hud_near_turn = on;
+    log_info("hud: the map %s", on ? "only near turns" : "whenever the phone sends it");
+    if (hud_)
+        hud_->set_gate(gate_open());
+}
+
+void MapFeeds::set_turn_near(bool near, int64_t now_ms)
+{
+    if (near)
+        near_at_ms_ = now_ms;
+    if (near == near_)
+        return;
+    near_ = near;
+    if (hud_)
+        hud_->set_gate(gate_open());
+}
+
+void MapFeeds::expire_near(int64_t now_ms)
+{
+    if (near_ && now_ms - near_at_ms_ >= base_.hud_near_expire_ms) {
+        log_warn("hud: no word of the turn for %lld ms: the map hidden until a turn is near",
+                 (long long)base_.hud_near_expire_ms);
+        set_turn_near(false, now_ms);
+    }
+}
+
 void MapFeeds::poll(int64_t now_ms)
 {
+    expire_near(now_ms);
     if (cluster_)
         cluster_->poll(now_ms);
     if (hud_)
@@ -173,6 +205,7 @@ void MapFeeds::poll(int64_t now_ms)
 
 bool MapFeeds::poll(int64_t now_ms, const std::vector<pollfd> &fds, size_t first)
 {
+    expire_near(now_ms);
     bool renderer_ev = false;
     auto revents_for = [&](const MapFeed *f) -> short {
         const int fd = f->fd();
@@ -272,6 +305,9 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     } else {
         const FeedStatus h = hud_->status(decode, stream);
         s.hud_state = h.disabled ? "disabled" : h.state;
+        /* a live picture the gate keeps off the HUD */
+        if (!h.disabled && !gate_open() && live_ && !frozen_ && picture_ == Picture::Shown)
+            s.hud_state = "turn_wait";
         if (!cluster_) {
             s.upload_cap_kb = h.upload_cap_kb;
             s.upload_reason = h.upload_reason;
@@ -295,6 +331,9 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
         s.hud_clear_w = base_.hud_clear_w;
         s.hud_clear_h = base_.hud_clear_h;
     }
+    s.hud_near_turn = base_.hud_near_turn;
+    s.hud_gate = gate_open();
+    s.hud_near_m = base_.hud_near_m;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

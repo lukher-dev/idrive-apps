@@ -18,10 +18,11 @@
  * running); at most MAX_OWN profiles have their own. Off (cluster and hud 0)
  * as a profile's own or the shared settings is switched to and from and kept
  * at the next start. The HUD map kept shown over BMW's pop-ups is a
- * profile's own setting like the others, as are the HUD map's zoom and
- * whether and where it is hidden behind BMW's speed; a profiles.json saved
- * before any of them is taken, giving way, at 100 %, not hidden, the speed
- * area 250x90 at 110,320. */
+ * profile's own setting like the others, as are the HUD map's zoom,
+ * whether and where it is hidden behind BMW's speed, whether it shows only
+ * near turns and how far before a turn; a profiles.json saved before any of
+ * them is taken, giving way, at 100 %, not hidden, the speed area 250x90 at
+ * 110,320, always, from 1000 m. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -109,12 +110,13 @@ function state() {
     return s;
 }
 function profiles() { var t = fs.readFileSync(PROFILES, 'utf8'); try { return JSON.parse(t); } catch (e) { throw new Error(e.message + ': ' + t); } }
-function settings(cluster, hud, pct, x, y, keep, zoom) {
+function settings(cluster, hud, pct, x, y, keep, zoom, near, nearM) {
     return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y, hud_keep_shown: keep || 0,
-        hud_zoom_pct: zoom || 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
+        hud_zoom_pct: zoom || 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90,
+        hud_near_turn: near || 0, hud_near_m: nearM || 1000 };
 }
 /* A line of map.state.conf: one of the map keys, a whole number. */
-var MAP_LINE = /^(cluster|hud|hud_width_pct|hud_offset_x|hud_offset_y|hud_keep_shown|hud_zoom_pct|hud_clear|hud_clear_[xywh]) = -?\d+$/;
+var MAP_LINE = /^(cluster|hud|hud_width_pct|hud_offset_x|hud_offset_y|hud_keep_shown|hud_zoom_pct|hud_clear|hud_clear_[xywh]|hud_near_turn|hud_near_m) = -?\d+$/;
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 /* For a check that nothing is written: past the save's delay. */
 function saved() { return sleep(SAVE_MS + 150); }
@@ -229,8 +231,8 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
 
     /* The format a patchd and render without profiles read. */
     var lines = fs.readFileSync(STATE, 'utf8').split('\n').filter(Boolean);
-    ok('map.state.conf: only "key = whole number" lines of the twelve map keys (0.9.x reads them, leaving out the later ones)',
-        lines.length === 12 && lines.every(function (l) {
+    ok('map.state.conf: only "key = whole number" lines of the fourteen map keys (0.9.x reads them, leaving out the later ones)',
+        lines.length === 14 && lines.every(function (l) {
             return MAP_LINE.test(l);
         }), lines.join('|'));
 
@@ -428,7 +430,7 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
      * it, its default */
     var sameKeys = function (a, b) {
         a = Object.assign({ hud_zoom_pct: 100, hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250,
-            hud_clear_h: 90 }, a);
+            hud_clear_h: 90, hud_near_turn: 0, hud_near_m: 1000 }, a);
         return Object.keys(b).length === Object.keys(a).length && Object.keys(b).every(function (k) { return a[k] === b[k]; });
     };
     fs.writeFileSync(STATE, 'cluster = 1\nhud = 0\nhud_width_pct = 0\nhud_offset_x = 0\nhud_offset_y = 0\nhud_keep_shown = 0\n');
@@ -552,6 +554,28 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
     r = await ask({ cmd: 'profile', id: A });
     ok('started again: A\'s speed area kept', r.ok && r.own && rectOf(r.settings) === '1,130,300,200,80' &&
         rectOf(state()) === '1,130,300,200,80', JSON.stringify(r));
+
+    /* Near turns and how far before a turn, per profile; a profiles.json from before them: always, 1000 m. */
+    ok('a profiles.json from before hud_near_turn and hud_near_m: A\'s set read with 0 and 1000',
+        r.settings.hud_near_turn === 0 && r.settings.hud_near_m === 1000, JSON.stringify(r));
+    r = await ask({ cmd: 'hud-near-turn', on: 1, profile: A, own: 1 });
+    var rm = await ask({ cmd: 'hud-near-dist', m: 600, profile: A, own: 1 });
+    ok('near turns from 600 m as A\'s own: in A\'s copy and map.state.conf', r.ok && rm.ok && rm.hud_near_m === 600 &&
+        await when(function () {
+            var a = profiles().own[A];
+            return state().hud_near_turn === 1 && state().hud_near_m === 600 && a.hud_near_turn === 1 && a.hud_near_m === 600;
+        }), JSON.stringify(profiles()));
+    r = await ask({ cmd: 'profile', id: B });
+    ok('B without its own: always, 1000 m', r.ok && !r.own && r.settings.hud_near_turn === 0 && r.settings.hud_near_m === 1000 &&
+        await when(function () { return state().hud_near_turn === 0 && state().hud_near_m === 1000; }), JSON.stringify(r));
+    r = await ask({ cmd: 'profile', id: A });
+    ok('back to A: near turns from 600 m', r.ok && r.own && r.settings.hud_near_turn === 1 && r.settings.hud_near_m === 600 &&
+        await when(function () { return state().hud_near_turn === 1 && state().hud_near_m === 600; }), JSON.stringify(r));
+    await stop();
+    await start();
+    r = await ask({ cmd: 'profile', id: A });
+    ok('started again: A\'s near turns from 600 m kept', r.ok && r.own && r.settings.hud_near_turn === 1 && r.settings.hud_near_m === 600 &&
+        state().hud_near_m === 600, JSON.stringify(r));
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {

@@ -58,24 +58,31 @@
  *                  {"cmd":"hud-zoom","pct":100..250}
  *                  {"cmd":"hud-clear","on":0|1}
  *                  {"cmd":"hud-clear-rect","x":0..799,"y":0..479,"w":10..800,"h":10..480}
+ *                  {"cmd":"hud-near-turn","on":0|1}
+ *                  {"cmd":"hud-near-dist","m":200..2000}
  *                                   the map on the cluster on or off, on the HUD on
  *                                   or off, the HUD's size
  *                                   (0: the default box), where it is moved from
  *                                   the centre (HUD pixels), whether it stays
  *                                   shown over BMW's pop-ups, its zoom, whether it
  *                                   is black behind BMW's speed and where (a
- *                                   rectangle in the HUD scene's pixels), saved for
- *                                   the render's next start as "cluster", "hud",
- *                                   "hud_width_pct", "hud_offset_x", "hud_offset_y",
+ *                                   rectangle in the HUD scene's pixels), whether
+ *                                   it shows only near turns and how many metres
+ *                                   before a turn it shows (the app gates it),
+ *                                   saved for the render's next start as
+ *                                   "cluster", "hud", "hud_width_pct",
+ *                                   "hud_offset_x", "hud_offset_y",
  *                                   "hud_keep_shown", "hud_zoom_pct", "hud_clear",
- *                                   "hud_clear_x", "hud_clear_y", "hud_clear_w" and
- *                                   "hud_clear_h" in MAP_STATE
+ *                                   "hud_clear_x", "hud_clear_y", "hud_clear_w",
+ *                                   "hud_clear_h", "hud_near_turn" and
+ *                                   "hud_near_m" in MAP_STATE
  *                                   (the app changes the running render itself).
  *                                   Changes are written together MAP_SAVE_MS
  *                                   after the last one; the reply (cluster-reply,
  *                                   hud-reply, hud-size-reply, hud-pos-reply,
  *                                   hud-keep-shown-reply, hud-zoom-reply,
- *                                   hud-clear-reply, hud-clear-rect-reply)
+ *                                   hud-clear-reply, hud-clear-rect-reply,
+ *                                   hud-near-turn-reply, hud-near-dist-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved, reason and the settings in effect.
  *                                   With "profile":"<id>"|null and "own":0|1
@@ -279,10 +286,10 @@ var LOCAL_CONF = process.env.WOC_LOCAL_CONF || '/var/opt/waze-on-cluster/waze-on
  * start with any of MAP_KEYS in. */
 var MAP_STATE = path.join(STATE_DIR, 'map.state.conf');
 var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y', 'hud_keep_shown', 'hud_zoom_pct',
-    'hud_clear', 'hud_clear_x', 'hud_clear_y', 'hud_clear_w', 'hud_clear_h'];
+    'hud_clear', 'hud_clear_x', 'hud_clear_y', 'hud_clear_w', 'hud_clear_h', 'hud_near_turn', 'hud_near_m'];
 /* Keys added after the first sets were saved: one missing from a saved set is its default. */
 var LATER_MAP_KEYS = ['hud_keep_shown', 'hud_zoom_pct', 'hud_clear', 'hud_clear_x', 'hud_clear_y', 'hud_clear_w',
-    'hud_clear_h'];
+    'hud_clear_h', 'hud_near_turn', 'hud_near_m'];
 /* The opt-in settings: the render reads this file (its features_file) over
  * its configuration. Not in LOCAL_CONF, which every release up to 0.10.7
  * refuses to start with any of FEATURE_KEYS in; no release before 0.10.9
@@ -328,7 +335,8 @@ function mapValueOk(k, v) {
     return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= HUD_MAX_PCT)
         : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'hud_zoom_pct' ? n >= 100 && n <= 250
         : k === 'hud_clear_x' ? n >= 0 && n <= 799 : k === 'hud_clear_y' ? n >= 0 && n <= 479
-        : k === 'hud_clear_w' ? n >= 10 && n <= 800 : k === 'hud_clear_h' ? n >= 10 && n <= 480 : n === 0 || n === 1);
+        : k === 'hud_clear_w' ? n >= 10 && n <= 800 : k === 'hud_clear_h' ? n >= 10 && n <= 480
+        : k === 'hud_near_m' ? n >= 200 && n <= 2000 : n === 0 || n === 1);
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -463,7 +471,7 @@ var PROFILES_FILE = path.join(STATE_DIR, 'profiles.json');
 var PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 var MAX_OWN = 16;
 var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, hud_zoom_pct: 100,
-    hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
+    hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90, hud_near_turn: 0, hud_near_m: 1000 };
 var profiles = null;          /* PROFILES_FILE as read at the start, and changed since */
 var currentProfile;           /* the profile the app last told (null: none; undefined: not told since the start) */
 var restored = false;         /* MAP_STATE written from PROFILES_FILE at the start, not yet told to the app */
@@ -618,7 +626,8 @@ function profileCmd(msg, sock) {
  * null. A write without "profile" (an app before it, or one while no
  * driver has own settings) is saved only while no driver has own settings:
  * the shared settings are then the only ones. */
-var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'hud-zoom', 'hud-clear', 'hud-clear-rect'];
+var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'hud-zoom', 'hud-clear', 'hud-clear-rect',
+    'hud-near-turn', 'hud-near-dist'];
 function ownSettings() { return !!profiles && profilesInUse(profiles); }
 function mapWriteRefusal(msg) {
     if (!('profile' in msg)) return ownSettings() ? 'drivers have their own map settings: update Maps on cluster' : null;
@@ -2666,6 +2675,20 @@ function handle(line, sock) {
             return;
         }
         saveMapSettings(sock, 'hud-clear-rect-reply', rect, 'the HUD speed area');
+        return;
+    }
+    if (msg.cmd === 'hud-near-turn') {
+        if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'hud-near-turn-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
+        saveMapSettings(sock, 'hud-near-turn-reply', { hud_near_turn: msg.on }, 'the HUD map only near turns');
+        return;
+    }
+    if (msg.cmd === 'hud-near-dist') {
+        var nearM = msg.m;
+        if (!(typeof nearM === 'number' && nearM === Math.floor(nearM) && nearM >= 200 && nearM <= 2000)) {
+            reply(sock, { ev: 'hud-near-dist-reply', ok: false, reason: 'the distance before a turn must be a whole number from 200 to 2000 m' });
+            return;
+        }
+        saveMapSettings(sock, 'hud-near-dist-reply', { hud_near_m: nearM }, 'the HUD map\'s distance before a turn');
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

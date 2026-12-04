@@ -120,6 +120,13 @@
     "Speed area shorter": "车速区域变矮",
     "Speed area": "车速区域",
     "HUD map settings": "HUD 地图设置",
-    "Android Auto map": "Android Auto 地图"
+    "Android Auto map": "Android Auto 地图",
+    "Show HUD map only near turns": "仅在转弯前于 HUD 显示地图",
+    "Show from {0} before a turn": "转弯前 {0} 开始显示",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "等待转弯",
+    "No turn data": "无转弯数据"
   }
 }

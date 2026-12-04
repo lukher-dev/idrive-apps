@@ -120,6 +120,13 @@
     "Speed area shorter": "Snelheidsvlak lager",
     "Speed area": "Snelheidsvlak",
     "HUD map settings": "Instellingen kaart in HUD",
-    "Android Auto map": "Android Auto-kaart"
+    "Android Auto map": "Android Auto-kaart",
+    "Show HUD map only near turns": "HUD-kaart alleen bij afslagen",
+    "Show from {0} before a turn": "Tonen vanaf {0} voor een afslag",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Wachten op afslag",
+    "No turn data": "Geen afslaggegevens"
   }
 }

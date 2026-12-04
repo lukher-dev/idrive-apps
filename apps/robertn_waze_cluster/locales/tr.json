@@ -118,6 +118,13 @@
     "Speed area shorter": "Hız alanı daha alçak",
     "Speed area": "Hız alanı",
     "HUD map settings": "HUD harita ayarları",
-    "Android Auto map": "Android Auto haritası"
+    "Android Auto map": "Android Auto haritası",
+    "Show HUD map only near turns": "HUD haritası sadece dönüş öncesi",
+    "Show from {0} before a turn": "Dönüşten {0} önce göster",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Dönüş bekleniyor",
+    "No turn data": "Dönüş verisi yok"
   }
 }

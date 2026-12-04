@@ -118,6 +118,13 @@
     "Speed area shorter": "速度エリアを低くする",
     "Speed area": "速度エリア",
     "HUD map settings": "HUDの地図の設定",
-    "Android Auto map": "Android Autoの地図"
+    "Android Auto map": "Android Autoの地図",
+    "Show HUD map only near turns": "曲がり角の手前のみHUDに地図を表示",
+    "Show from {0} before a turn": "曲がり角の{0}手前から表示",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "曲がり角待ち",
+    "No turn data": "曲がり角データなし"
   }
 }

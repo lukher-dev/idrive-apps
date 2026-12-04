@@ -118,6 +118,13 @@
     "Speed area shorter": "Zona vitezei mai joasă",
     "Speed area": "Zona vitezei",
     "HUD map settings": "Setări hartă HUD",
-    "Android Auto map": "Hartă Android Auto"
+    "Android Auto map": "Hartă Android Auto",
+    "Show HUD map only near turns": "Hartă HUD doar lângă viraje",
+    "Show from {0} before a turn": "Afișează cu {0} înainte de viraj",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Se așteaptă un viraj",
+    "No turn data": "Fără date despre viraje"
   }
 }

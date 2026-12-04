@@ -118,6 +118,13 @@
     "Speed area shorter": "พื้นที่ความเร็วเตี้ยลง",
     "Speed area": "พื้นที่ความเร็ว",
     "HUD map settings": "การตั้งค่าแผนที่บน HUD",
-    "Android Auto map": "แผนที่ Android Auto"
+    "Android Auto map": "แผนที่ Android Auto",
+    "Show HUD map only near turns": "แผนที่ HUD เฉพาะใกล้ทางเลี้ยว",
+    "Show from {0} before a turn": "แสดงก่อนถึงทางเลี้ยว {0}",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0}.{1} km",
+    "Waiting for a turn": "กำลังรอทางเลี้ยว",
+    "No turn data": "ไม่มีข้อมูลทางเลี้ยว"
   }
 }

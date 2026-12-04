@@ -118,6 +118,13 @@
     "Speed area shorter": "Plocha rychlosti nižší",
     "Speed area": "Plocha rychlosti",
     "HUD map settings": "Nastavení mapy na HUD",
-    "Android Auto map": "Mapa Android Auto"
+    "Android Auto map": "Mapa Android Auto",
+    "Show HUD map only near turns": "Mapa na HUD jen u odboček",
+    "Show from {0} before a turn": "Zobrazit {0} před odbočkou",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Čeká se na odbočku",
+    "No turn data": "Žádná data o odbočkách"
   }
 }

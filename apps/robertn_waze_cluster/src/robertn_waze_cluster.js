@@ -12,30 +12,33 @@
  * profile is detected), Cluster map (the shared render's map), the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
  * flip it), Logs. While any driver has own settings, Show on and the HUD's
- * settings (Keep HUD map over BMW's pop-ups and the rows of HUD map settings
- * and Speed area) are greyed until the driver profile is settled
- * (profile_sync.js), and the line under Own settings says when it cannot be
- * read. Each settings page loads the stored settings of the driver profile
- * in effect when it shows, as the main page does: until then those rows show
- * nothing and are greyed. HUD: HUD map (the map
- * on the HUD), the Keep HUD map over BMW's pop-ups checkbox, then HUD map
- * settings and Speed area, each opening a page of its own. CarPlay and
- * Android Auto have the same rows: Status, Patch, Remove patch; CarPlay adds
- * CarPlay Wi-Fi (the band, 5 GHz or 2.4 GHz) and, on 2.4 GHz, the line under
- * it; Android Auto adds Android Auto map, opening its page. Info rows read
- * "Name: Value"; every on/off setting is a checkbox.
+ * settings (Keep HUD map over BMW's pop-ups, Show HUD map only near turns
+ * and the rows of HUD map settings and Speed area) are greyed until the
+ * driver profile is settled (profile_sync.js), and the line under Own
+ * settings says when it cannot be read. Each settings page loads the stored
+ * settings of the driver profile in effect when it shows, as the main page
+ * does: until then those rows show nothing and are greyed. HUD: HUD map (the
+ * map on the HUD), the Keep HUD map over BMW's pop-ups and Show HUD map only
+ * near turns checkboxes, then HUD map settings and Speed area, each opening
+ * a page of its own. CarPlay and Android Auto have the same rows: Status,
+ * Patch, Remove patch; CarPlay adds CarPlay Wi-Fi (the band, 5 GHz or 2.4
+ * GHz) and, on 2.4 GHz, the line under it; Android Auto adds Android Auto
+ * map, opening its page. Info rows read "Name: Value"; every on/off setting
+ * is a checkbox.
  *
  * The settings pages, children of the main page: HUD map settings holds the
- * Map size and Map zoom sliders and Map position with Move map left, right,
- * up and down and Centre map. Speed area holds the Hide map behind BMW's
- * speed checkbox (the map hidden in a rectangle of the HUD, where BMW's
- * speed is), the Speed area row and Move speed area left, right, up and
- * down and Speed area wider, narrower, taller and shorter for its
+ * Map size and Map zoom sliders, Map position with Move map left, right, up
+ * and down and Centre map, and the Show from ... before a turn slider (200 m
+ * to 2 km, the distance the turn watch opens at). Speed area holds the Hide
+ * map behind BMW's speed checkbox (the map hidden in a rectangle of the HUD,
+ * where BMW's speed is), the Speed area row and Move speed area left, right,
+ * up and down and Speed area wider, narrower, taller and shorter for its
  * rectangle. The checkboxes, the sliders and the buttons of the HUD are
  * greyed while the HUD is off or disabled after errors, the speed area's
- * buttons also while it is unticked. Android Auto map holds Cluster map zoom
- * with Zoom out and Zoom in, and the Hide phone's turn card checkbox. One
- * that cannot act now is greyed, and while patchd runs any operation every
+ * buttons also while it is unticked, the distance slider also while the map
+ * shows always. Android Auto map holds Cluster map zoom with Zoom out and
+ * Zoom in, and the Hide phone's turn card checkbox. One that cannot act now
+ * is greyed, and while patchd runs any operation every
  * operation is. Every row stays on the page but five, the
  * only rows shown and hidden: the line under Own settings while the driver
  * profile cannot be read; CarPlay Wi-Fi while CarPlay runs over Wi-Fi
@@ -81,6 +84,8 @@ const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
 const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { RenderSender } = require('./render_sender.js');
+const { TurnWatch } = require('./turn_watch.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 
@@ -115,6 +120,14 @@ const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
 const HUD_KEEP_NAME = 'wocHudKeep';
+const HUD_NEAR_NAME = 'wocHudNearTurn';
+const HUD_NEAR_DIST_NAME = 'wocHudNearDist';
+/* The render's status, written once a second (world-readable): where the
+ * map shows while the page, the render's one owner, is closed. */
+const STATUS_FILE = '/run/waze-on-cluster/status.json';
+const TURN_MODE_MS = 2000;
+/* A status file older than this is a render's that stopped (it writes it every second). */
+const STATUS_STALE_MS = 10000;
 const SHOW_ON_NAME = 'wocShowOn';
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
@@ -182,13 +195,24 @@ class WazeClusterApp extends OnlineApp {
         this._control.on('change', () => this._render());
         this._logs = new LogsControl({ log: logger });
         this._logs.on('change', () => this._renderLogs());
+        /* the render's control socket has one owner: the page's link while it is up, else short connections */
+        this._sender = new RenderSender({ path: this._control.render.path, link: this._control.render, log: logger });
         /* the map settings per driver profile, page shown or not */
-        this._profiles = new ProfileSync({ control: this._control, log: logger, readProfile: sessionReader(someipBuilders, logger) });
+        this._profiles = new ProfileSync({ control: this._control, log: logger, readProfile: sessionReader(someipBuilders, logger),
+            sender: this._sender });
         this._profiles.on('change', () => this._render());
         this._control.setWriteTarget(() => this._profiles.writeTarget(), (w) => this._profiles.confirmWrite(w),
             () => this._profiles.loading());
         this._control.on('refused', () => this._profiles.load());
         this._control.patch.on('connect', () => this._profiles.load());
+        /* the HUD map only near turns: the turn list read, page shown or not, while the HUD shows the map with
+         * Show HUD map only near turns ticked (the render's status, or its status file while the page is closed) */
+        this._turns = new TurnWatch({ builders: someipBuilders, log: logger, send: (m) => this._sender.send([m]) });
+        this._turns.on('change', () => this._render());
+        this._control.render.on('connect', () => this._turns.resend());
+        this._control.on('change', () => this._followTurnMode());
+        this._statusFile = STATUS_FILE;
+        this._turnModeTimer = null;
 
         this.on('initialized', () => {
             this._appInitialized()
@@ -212,6 +236,8 @@ class WazeClusterApp extends OnlineApp {
     _appInitialized() {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
+        this._turnModeTimer = setInterval(() => this._followTurnMode(), TURN_MODE_MS);
+        this._followTurnMode();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -259,8 +285,8 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME,
-            HUD_ZOOM_NAME, HUD_POS_NAME, HUD_CLEAR_NAME, HUD_CLEAR_RECT_NAME]
+            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_NEAR_NAME,
+            HUD_NEAR_DIST_NAME, HUD_SIZE_NAME, HUD_ZOOM_NAME, HUD_POS_NAME, HUD_CLEAR_NAME, HUD_CLEAR_RECT_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), Object.values(HUD_CLEAR_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES, Object.values(PAGES).map((p) => p.button));
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -298,6 +324,12 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleHudClear();
             this._render();
         });
+        this._bind(HUD_NEAR_NAME, () => {
+            /* as for the turn box: the render's answer decides the tick */
+            delete this._written[`selected:${HUD_NEAR_NAME}`];
+            this._control.toggleHudNearTurn();
+            this._render();
+        });
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${PROFILE_NAME}`];
@@ -327,6 +359,14 @@ class WazeClusterApp extends OnlineApp {
                 logger.info(`SLIDER ${HUD_ZOOM_NAME} ${step}`);
                 delete this._written[`cell:${HUD_ZOOM_NAME}:0:Value`];
                 this._control.setHudZoomStep(step);
+                setImmediate(() => this._render());
+            }
+        });
+        this._components[HUD_NEAR_DIST_NAME].on('changed', (step) => {
+            if (step !== this._written[`cell:${HUD_NEAR_DIST_NAME}:0:Value`]) {
+                logger.info(`SLIDER ${HUD_NEAR_DIST_NAME} ${step}`);
+                delete this._written[`cell:${HUD_NEAR_DIST_NAME}:0:Value`];
+                this._control.setHudNearDistStep(step);
                 setImmediate(() => this._render());
             }
         });
@@ -555,6 +595,36 @@ class WazeClusterApp extends OnlineApp {
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
 
+    /* The turn watch on while the HUD shows the map only near turns, at the
+     * distance before a turn the render says (1 km while it says none): as
+     * the render says while the page holds its socket, else as its status
+     * file says (the page closed, or never opened since the head unit
+     * started, or a status without the field: the render answering busy).
+     * A render that says no turn is near while one is (it restarted) is told again at once. */
+    _followTurnMode() {
+        let rs = this._control.renderStatus;
+        if (!rs || rs.hud_near_turn === undefined) {
+            rs = this._statusFromFile();
+        }
+        this._turns.setDistance(rs ? rs.hud_near_m : undefined);
+        this._turns.setActive(!!rs && rs.hud === 1 && rs.hud_near_turn === 1);
+        if (rs && rs.hud_gate === 0 && this._turns.near) {
+            this._turns.resend();
+        }
+    }
+
+    /* The render's status file; null for none, one that does not read, or a stale one. */
+    _statusFromFile() {
+        try {
+            if (Math.abs(Date.now() - fs.statSync(this._statusFile).mtimeMs) > STATUS_STALE_MS) {
+                return null;
+            }
+            return JSON.parse(fs.readFileSync(this._statusFile, 'utf8'));
+        } catch (e) {
+            return null;
+        }
+    }
+
     /* ---- rendering ---- */
     /* Writes text into a component's row unless it already shows it. */
     _write(name, text) {
@@ -669,10 +739,20 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        this._write(HUD_NAME, c.hudText());
+        /* waiting for a turn without BMW's turn list: no turn will show the map */
+        this._write(HUD_NAME, c.hudWaitsForTurn() && this._turns.status === 'unavailable' ? t('HUD map: {0}', t('No turn data')) : c.hudText());
         this._write(HUD_KEEP_NAME, t("Keep HUD map over BMW's pop-ups"));
         this._setSelected(HUD_KEEP_NAME, c.hudKeepShown() === true);
         this._setEnabled(HUD_KEEP_NAME, c.canKeepHud());
+        this._write(HUD_NEAR_NAME, t('Show HUD map only near turns'));
+        this._setSelected(HUD_NEAR_NAME, c.hudNearTurn() === true);
+        this._setEnabled(HUD_NEAR_NAME, c.canNearTurn());
+        /* how far before a turn: greyed also while the map shows always */
+        this._writeCell(HUD_NEAR_DIST_NAME, 'TextDescription', c.hudNearDistText(), 'Text', 0);
+        if (c.hudNearDistStep() !== null) {
+            this._writeCell(HUD_NEAR_DIST_NAME, 'Value', c.hudNearDistStep(), 'SInt', 0);
+        }
+        this._setEnabled(HUD_NEAR_DIST_NAME, c.canChangeHudNearDist());
         /* the size slider and the place buttons: greyed while the HUD is off
          * or disabled (the HMI greys no label) */
         const adjust = c.canChangeHudSize();
@@ -780,6 +860,8 @@ class WazeClusterApp extends OnlineApp {
         }
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
+        clearInterval(this._turnModeTimer);
+        this._turns.stop();
         this._control.close();
         this._logs.close();
         this._profiles.stop();

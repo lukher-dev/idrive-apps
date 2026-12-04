@@ -118,6 +118,13 @@
     "Speed area shorter": "Hastighetsfelt lavere",
     "Speed area": "Hastighetsfelt",
     "HUD map settings": "Innstillinger for kart i HUD",
-    "Android Auto map": "Android Auto-kart"
+    "Android Auto map": "Android Auto-kart",
+    "Show HUD map only near turns": "HUD-kart bare nær svinger",
+    "Show from {0} before a turn": "Vis fra {0} før en sving",
+    "{0} m": "{0} m",
+    "{0} km": "{0} km",
+    "{0}.{1} km": "{0},{1} km",
+    "Waiting for a turn": "Venter på en sving",
+    "No turn data": "Ingen svingdata"
   }
 }
