@@ -44,7 +44,7 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const { WazeClusterControl, SIZE, SAFE, ZOOM_STEP, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
+const { WazeClusterControl, SIZE, SAFE, GEOMETRIES, ZOOM_STEP, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
 const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
 
@@ -710,6 +710,41 @@ test('an older full-frame safe area prompts CarPlay\'s Patch button, which write
     await until('applied a third time', () => patch.count('apply') === 3 && !patch.busy);
     assert.strictEqual(patch.safe, SAFE);
     await until('current again', () => c.statusText() === 'Status: Patched');
+    c.close();
+});
+
+test('the 1632x720 geometry: current where patchd plans it, Update needed where it plans the other; with an older patchd either is current', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedPatch() && c.connectedRender());
+    const G1632 = ['1632x720', '620x410+506+149'], G1088 = [SIZE, SAFE], FULLVIEW = ['1632x720', '840x570+396+40'];
+    assert.deepStrictEqual(GEOMETRIES, [{ res: SIZE, safe: SAFE }, { res: G1632[0], safe: G1632[1] }]);
+    const runs = async (name, g, want) => {
+        [patch.res, patch.safe] = g;
+        patch.announce('patched', 'high', null);
+        await until(name, () => c.statusText() === 'Status: ' + want && c.canEnable() === (want === 'Update needed'));
+    };
+    /* patchd plans 1632x720 (the render's tex_size): that is current; this
+     * branch's earlier 1088x480 and Cockpit+'s FullView geometry are not,
+     * and the Patch button writes the planned one. */
+    [patch.planRes, patch.planSafe] = G1632;
+    await runs('1632x720 planned and run', G1632, 'Patched');
+    await runs('1088x480 run where 1632x720 is planned', G1088, 'Update needed');
+    c.enableMap();
+    await until('applied', () => patch.count('apply') === 1 && !patch.busy);
+    assert.deepStrictEqual([patch.res, patch.safe], G1632);
+    await until('current', () => c.statusText() === 'Status: Patched' && !c.canEnable());
+    await runs('FullView\'s geometry', FULLVIEW, 'Update needed');
+    await runs('1632x720 with 1088x480\'s safe area', [G1632[0], SAFE], 'Update needed');
+    /* patchd plans 1088x480: 1632x720 is not current. */
+    [patch.planRes, patch.planSafe] = G1088;
+    await runs('1632x720 run where 1088x480 is planned', G1632, 'Update needed');
+    await runs('1088x480 planned and run', G1088, 'Patched');
+    /* A patchd that does not say what it plans: either geometry is current. */
+    [patch.planRes, patch.planSafe] = [undefined, undefined];
+    await runs('older patchd, 1632x720', G1632, 'Patched');
+    await runs('older patchd, 1088x480', G1088, 'Patched');
+    await runs('older patchd, FullView\'s geometry', FULLVIEW, 'Update needed');
     c.close();
 });
 

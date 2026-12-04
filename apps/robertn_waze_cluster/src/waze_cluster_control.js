@@ -34,10 +34,12 @@
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
  *                        Android Auto's, with a normal head-unit restart
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
- *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe",
+ *                        "busy"|"error","panel":"high"|"mid"|null,"mode","res","safe","plan_res","plan_safe",
  *                        "carplay","reason","pending","conflict","recovered","busy","restart","aa","wifi"}
  *                       res "WxH" and safe "WxH+X+Y": the advertised size and
- *                       its safe area (a daemon before the safe area omits safe)
+ *                       its safe area (a daemon before the safe area omits safe);
+ *                       plan_res and plan_safe: the ones its Patch plans now
+ *                       (a daemon before the 1632x720 geometry omits them)
  *                       carplay "deferred": the patch is written but takes effect
  *                       only at the next head-unit start (a restart is needed)
  *                       pending "apply" | "revert": which change waits for it
@@ -74,8 +76,9 @@
  * The render runs from boot and maps the map into the native central-map slot
  * whenever the CarPlay stream flows, and takes it down when the stream stops,
  * whether or not this app is open; its status says which. CarPlay's Patch button applies
- * the one patch configuration (high panel, the resolution SIZE the render
- * displays with its guidance safe area SAFE, the stock media-bus sink), and
+ * the one patch configuration (high panel, the resolution the render
+ * displays with its guidance safe area, GEOMETRIES' for its tex_size, the
+ * stock media-bus sink), and
  * Remove patch reverts it, which is what turns the map off. Installing the tool
  * writes the same patch, which takes effect at the next head-unit start. The
  * patch daemon is a new root service that may not be running until then, so
@@ -100,12 +103,17 @@ const ZOOM_STEP = 10;
 /* Why a restart failed, by patchd's code (English keys of src/i18n.js). */
 const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed on', error: 'command failed' };
 
-/* The native central-map slot's size, which the patch advertises to the phone. */
+/* The native central-map slot's size, which the patch advertises to the phone for a
+ * picture of that size. */
 const SIZE = '1088x480';
-/* The safe area CarPlay's Patch button writes: where the phone keeps its guidance UI,
- * inside the part of the map the gauges leave visible. */
-/* The safe area the Patch button writes: waze-on-cluster's default (carplay_patch.js SAFE_DEFAULT), which this release requires. */
+/* The safe area CarPlay's Patch button writes with it: where the phone keeps its guidance UI,
+ * inside the part of the map the gauges leave visible (carplay_patch.js GEOMETRIES). */
 const SAFE = '504x424+286+16';
+/* The geometries CarPlay's Patch button writes, by the render's tex_size (carplay_patch.js
+ * GEOMETRIES): SIZE's, and the full-screen 1632x720 picture's an app hosting the map on the
+ * panel shows (Cockpit+'s FullView). patchd's status names the one it plans (plan_res,
+ * plan_safe); with a daemon that does not, either is current. */
+const GEOMETRIES = [{ res: SIZE, safe: SAFE }, { res: '1632x720', safe: '620x410+506+149' }];
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
@@ -903,11 +911,12 @@ class WazeClusterControl extends EventEmitter {
     }
 
     /* A patch other than the one CarPlay's Patch button writes: another capture sink,
-     * panel, size or safe area, from an older app, or the cluster map URL without
-     * the arrival-time card. */
+     * panel, size or safe area (from an older app, Cockpit+'s FullView, or a tex_size
+     * that changed since), or the cluster map URL without the arrival-time card. */
     _outdated(ps) {
-        return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||
-            (ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta');
+        const wanted = ps.plan_res ? [{ res: ps.plan_res, safe: ps.plan_safe }] : GEOMETRIES;
+        const geometry = wanted.some((g) => (!ps.res || ps.res === g.res) && (!ps.safe || ps.safe === g.safe));
+        return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') || !geometry || ps.mapurl === 'no-eta');
     }
 
     /* ---- CarPlay's arrival-time card ---- */
@@ -1395,5 +1404,5 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, renderCommands
+    SIZE, SAFE, GEOMETRIES, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS, renderCommands
 };
