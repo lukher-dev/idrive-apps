@@ -165,7 +165,8 @@ settings.
 (per mille of the picture, 500 and 500 by default; opt-in keys in
 `features.conf`) and held inside it, scaled to the HUD map's size. A size
 takes at most the zoom whose part is as wide as the map is (on the 800x480
-HUD 240 % at Standard, 160 % at 85 %, 113 % at 120 %, 100 % at 135 %), so the picture is
+HUD 240 % at Standard, 160 % at 85 %, 113 % at 120 %, 100 % at 135 %, from a
+1088x480 picture; 1.5 times that, at most 250 %, from a 1632x720 one), so the picture is
 never scaled up; the status's
 `hud_zoom_used` is the zoom in use. The default, 100 %, shows the whole
 picture, the phone's turn card and arrival-time card with it. `make

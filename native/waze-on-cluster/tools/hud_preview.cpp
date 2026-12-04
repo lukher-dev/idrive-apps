@@ -9,14 +9,14 @@
  * hud_crop_cx_pm / hud_crop_cy_pm and the HUD settings from a picture of the
  * phone's cluster map.
  *
- *   hud-preview --grid out.bmp
- *       writes a 1088x480 test picture: a grid every 64 px on dark grey,
- *       a red marker at the middle (544, 240)
+ *   hud-preview --grid out.bmp [1632x720]
+ *       writes a 1088x480 (or 1632x720) test picture: a grid every 64 px
+ *       on dark grey, a red marker at the middle (544, 240; 816, 360)
  *   hud-preview in.bmp out.bmp [--zoom 100..250] [--cx-pm N] [--cy-pm N]
  *               [--width-pct 0|20..135] [--x N] [--y N]
  *               [--clear X,Y,W,H | --no-clear] [--no-round] [--no-black]
- *       in: a 24-bit 1088x480 BMP (macOS: sips -s format bmp in.png --out
- *       in.bmp); out: the 800x480 HUD scene. Prints the box, the zoom used,
+ *       in: a 24-bit BMP of either tex_size, 1088x480 or 1632x720 (macOS:
+ *       sips -s format bmp in.png --out in.bmp); out: the 800x480 HUD scene. Prints the box, the zoom used,
  *       the part shown and where the red marker landed (its centroid).
  *       The defaults are the shipped ones but the size (0) and the offset
  *       (0,0): the speed patch 250x90 at 110,320 of the scene. */
@@ -36,7 +36,9 @@ using namespace woc;
 
 namespace {
 
-const uint32_t kW = 1088, kH = 480, kHudW = 800, kHudH = 480;
+/* the picture's size, the tex_size it was decoded at: 1088x480 or 1632x720 */
+uint32_t kW = 1088, kH = 480;
+const uint32_t kHudW = 800, kHudH = 480;
 
 struct Rgb {
     uint32_t w = 0, h = 0;
@@ -195,10 +197,15 @@ int grid(const char *path)
 
 int main(int argc, char **argv)
 {
-    if (argc == 3 && !std::strcmp(argv[1], "--grid"))
+    if ((argc == 3 || (argc == 4 && !std::strcmp(argv[3], "1632x720"))) && !std::strcmp(argv[1], "--grid")) {
+        if (argc == 4) {
+            kW = 1632;
+            kH = 720;
+        }
         return grid(argv[2]);
+    }
     if (argc < 3) {
-        std::fprintf(stderr, "usage: hud-preview --grid out.bmp | in.bmp out.bmp [--zoom N] [--cx-pm N] [--cy-pm N] "
+        std::fprintf(stderr, "usage: hud-preview --grid out.bmp [1632x720] | in.bmp out.bmp [--zoom N] [--cx-pm N] [--cy-pm N] "
                              "[--width-pct N] [--x N] [--y N] [--clear X,Y,W,H | --no-clear] [--no-round] "
                              "[--no-black]\n");
         return 2;
@@ -224,10 +231,12 @@ int main(int argc, char **argv)
         else { std::fprintf(stderr, "hud-preview: unknown option %s\n", a.c_str()); return 2; }
     }
     Rgb in;
-    if (!read_bmp(argv[1], &in) || in.w != kW || in.h != kH) {
-        std::fprintf(stderr, "hud-preview: %s is not a 24-bit %ux%u BMP\n", argv[1], kW, kH);
+    if (!read_bmp(argv[1], &in) || !((in.w == 1088 && in.h == 480) || (in.w == 1632 && in.h == 720))) {
+        std::fprintf(stderr, "hud-preview: %s is not a 24-bit 1088x480 or 1632x720 BMP\n", argv[1]);
         return 1;
     }
+    kW = in.w;
+    kH = in.h;
     /* as MapFeed's HUD branch (hud_shape) */
     uint32_t virt = 0;
     const crk::QuadRect q = hud_box(pct, dx, dy, &virt);

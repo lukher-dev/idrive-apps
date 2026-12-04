@@ -144,7 +144,7 @@ $(BUILD)/host/source_crop_test: test/source_crop_test.cpp src/source_crop.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/source_crop_test.cpp
 
-# hud-preview: what the HUD shows of a 1088x480 BMP, with the HUD feed's own
+# hud-preview: what the HUD shows of a 1088x480 or 1632x720 BMP, with the HUD feed's own
 # crop and scaler (tools/hud_preview.cpp); builds on macOS too.
 $(BUILD)/host/hud-preview: tools/hud_preview.cpp src/atlas_scale.cpp src/atlas_scale.h src/hud_crop.h $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp
 	mkdir -p $(@D)
@@ -154,13 +154,15 @@ hud-preview: $(BUILD)/host/hud-preview
 
 # the grid's middle marker lands in the middle of the shown part at 200 %, and
 # at 150 % centred at 700 per mille, the 724 px part held at the right edge
-# (x 364), 182 x 452/724 = 114 px left of it
+# (x 364), 182 x 452/724 = 114 px left of it; on a 1632x720 grid in the
+# middle at 200 % too
 hud-preview-check: hud-preview
-	@set -e; T=$$(mktemp -d); P=$(BUILD)/host/hud-preview; $$P --grid $$T/g.bmp; \
+	@set -e; T=$$(mktemp -d); P=$(BUILD)/host/hud-preview; $$P --grid $$T/g.bmp; $$P --grid $$T/g2.bmp 1632x720; \
 	check() { out=$$($$P $$T/g.bmp $$T/o.bmp --no-black --no-round "$$@"); echo "$$out"; \
 	  echo "$$out" | awk -v dx=$$DX '/its middle/ { split($$NF, m, ","); mx = m[1]; my = m[2] } \
 	    /^marker/ { split($$2, k, ","); d = k[1] - (mx + dx); e = k[2] - my; exit (d < -3 || d > 3 || e < -3 || e > 3) }'; }; \
-	DX=0 check --zoom 200; DX=-114 check --zoom 150 --cx-pm 700; rm -rf $$T; echo "hud-preview-check: ok"
+	DX=0 check --zoom 200; DX=-114 check --zoom 150 --cx-pm 700; \
+	cp $$T/g2.bmp $$T/g.bmp; DX=0 check --zoom 200; rm -rf $$T; echo "hud-preview-check: ok"
 
 $(BUILD)/host/hud_crop_test: test/hud_crop_test.cpp src/hud_crop.h src/map_rect.h
 	mkdir -p $(@D)
