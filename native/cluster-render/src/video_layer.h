@@ -84,19 +84,34 @@ struct VideoParams {
  * bottom px below, blurred along the row by a Gaussian of sigma blur px (0:
  * none) and darkened with the distance d from the rect to max(1/4, 1 - d /
  * dim) (dim 0: not); the picture's own rows fade into them over fade px
- * inside the rect. top and bottom 0: none. */
+ * inside the rect. top and bottom 0: none.
+ *
+ * And its mask: the picture drawn by the mask's effects (kMask*FragmentShader),
+ * which fade it out towards the KOMBI's bezel, in the target's pixels (the
+ * 1920x720 panel's, centred at x 960): mask_mode 1 around the dials, 2 or 3
+ * the centre between them; mask_feather px (28 to 160) wide. 0: none. */
 struct VideoEdge {
     uint32_t top = 0, bottom = 0, fade = 0, dim = 0, blur = 0;
+    uint32_t mask_mode = 0, mask_feather = 52;
     bool on() const { return top || bottom; }
+    bool has_mask() const { return mask_mode != 0; }
+    bool any() const { return on() || has_mask(); }
     bool operator==(const VideoEdge &o) const
     {
-        return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur;
+        return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur &&
+               mask_mode == o.mask_mode && mask_feather == o.mask_feather;
     }
     bool operator!=(const VideoEdge &o) const { return !(*this == o); }
 };
 /* The edge quads' effects: the atlas's colour and the packed blocks'. */
 extern const char *const kEdgeAtlasFragmentShader;
 extern const char *const kEdgeBlockFragmentShader;
+/* The picture's own quads with a mask: the kit's atlas and packed blocks'
+ * shaders (yuv_atlas.h, block_pack.h) with the mask's alpha; u_mask holds
+ * mask_mode, mask_feather and the quad's x and y in the target, u_mask_sz
+ * its width and height. */
+extern const char *const kMaskAtlasFragmentShader;
+extern const char *const kMaskBlockFragmentShader;
 
 class VideoLayer : public Layer {
 public:
@@ -157,8 +172,11 @@ public:
     /* Its edge (none by default), within its target (the caller clamps
      * it), drawn by these effects of the edge shaders above: two quads a
      * kind, over the picture, shown with the atlas or the packed one. True
-     * when it changed. A turned layer's edge is drawn unturned. */
-    bool set_edge(const VideoEdge &e, int atlas_effect, int block_effect);
+     * when it changed. A turned layer's edge is drawn unturned. With a
+     * mask, and both its effects (the mask shaders above), the picture's
+     * quads are made again with them, and again without once it goes; a
+     * masked layer hides nothing under it (occlude). */
+    bool set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas = 0, int mask_block = 0);
     const VideoEdge &edge() const { return edge_; }
     static const uint32_t kEdgeInset = 2;
 
@@ -295,6 +313,15 @@ private:
     Rect edge_at_;                               /* the rect they were made for */
     void make_edge_quads();
     void drop_edge_quads();
+    /* The mask's effects (atlas, blocks); masked_: the picture's quads were
+     * made with them. masks(): they are to be. set_mask(): the quads' mask
+     * uniforms for the rect drawn. */
+    int mask_fx_[2] = {0, 0};
+    bool masked_ = false;
+    bool masks() const { return edge_.has_mask() && mask_fx_[0] && mask_fx_[1]; }
+    bool set_mask(int quad);
+    void set_masks();
+    void remake_quads();
     /* parked_: a failed exact write left the atlas unlike any frame; the
      * target holds its flushes until the next whole write. first_: the
      * scene's first write is still to go. source_: drawn by the composite. */

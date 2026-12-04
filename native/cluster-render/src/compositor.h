@@ -222,7 +222,7 @@ struct SceneLayers {
 /* A scene content showing another target's content (PROTOCOL.md "host"): at
  * rect in its own target, the part src of the hosted target; shown 0:
  * nowhere. edge: drawn on the videos other clients draw inside rect there
- * (the hosted producer's), held within the target. */
+ * (the hosted producer's), held within the target, and its mask on them. */
 struct Host {
     Rect rect, src;
     bool shown = true;
@@ -934,6 +934,9 @@ private:
     int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, kEdgeBlockFragmentShader; 0: no edges */
     bool edge_tried_ = false;
     bool edge_effects();
+    int mask_fx_[2] = {0, 0};   /* kMaskAtlasFragmentShader, kMaskBlockFragmentShader; 0: no masks */
+    bool mask_tried_ = false;
+    bool mask_effects();
     /* The edge of the host whose rect holds e's video on target ti, or none. */
     VideoEdge edge_for(int ti, const Entry &e) const;
     int cut_fx_ = 0;   /* the cut-outs' quads (cutout()), compiled at the first */

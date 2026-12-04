@@ -947,6 +947,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"repeat", "1"},
                                  {"always_packed", "1"},
                                  {"host_edge", "1"},
+                                 {"host_mask", "1"},
                                  {"preload", "1"},
                                  {"others_fps", "1"},
                                  {"render_state", "1"},
@@ -1576,11 +1577,13 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
         refuse("src_x, src_y, src_w, src_h go together (none: all of " + from.name + ")");
         return;
     }
-    /* the optional edge drawn on the hosted picture (PROTOCOL.md "host") */
-    static const char *const edge_keys[] = {"edge_top", "edge_bottom", "edge_fade", "edge_dim", "edge_blur"};
-    static const double edge_max[] = {720, 720, 360, 4096, 32};
-    double ev[5] = {0, 0, 0, 0, 0};
-    for (size_t i = 0; i < 5; i++)
+    /* the optional edge drawn on the hosted picture, and its mask
+     * (PROTOCOL.md "host") */
+    static const char *const edge_keys[] = {"edge_top", "edge_bottom", "edge_fade", "edge_dim", "edge_blur",
+                                            "mask_mode", "mask_feather"};
+    static const double edge_max[] = {720, 720, 360, 4096, 32, 3, 160};
+    double ev[7] = {0, 0, 0, 0, 0, 0, 52};
+    for (size_t i = 0; i < 7; i++)
         if (!num(j, edge_keys[i], 0, edge_max[i], &ev[i], &err)) {
             refuse(err);
             return;
@@ -1595,6 +1598,8 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
     h.edge.fade = (uint32_t)ev[2];
     h.edge.dim = (uint32_t)ev[3];
     h.edge.blur = (uint32_t)ev[4];
+    h.edge.mask_mode = (uint32_t)ev[5];
+    h.edge.mask_feather = (uint32_t)ev[6];
     if (from_layers ? !comp_->host_layers(c.id, into, hosted, h, &err) : !comp_->host(c.id, scene, hosted, h, &err)) {
         refuse(err);
         return;
@@ -1638,6 +1643,10 @@ std::string Server::layer_host_text(int hosted, uint64_t owner) const
     if (h.edge.on()) {
         std::snprintf(b, sizeof b, ", its edge %u up and %u down (fade %u, dim %u, blur %u)", h.edge.top,
                       h.edge.bottom, h.edge.fade, h.edge.dim, h.edge.blur);
+        text += b;
+    }
+    if (h.edge.has_mask()) {
+        std::snprintf(b, sizeof b, ", its mask %u (feather %u)", h.edge.mask_mode, h.edge.mask_feather);
         text += b;
     }
     if (lh.live)

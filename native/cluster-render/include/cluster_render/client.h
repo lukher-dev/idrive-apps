@@ -270,13 +270,19 @@ struct Host {
     /* the edge drawn on the hosted picture (sent, all five, with edge_top or
      * edge_bottom; the event never carries it) */
     unsigned edge_top = 0, edge_bottom = 0, edge_fade = 0, edge_dim = 0, edge_blur = 0;
+    /* the mask drawn on the hosted picture: 1 the cluster's dials, 2 or 3
+     * its centre (sent, both, with mask_mode; the event never carries it).
+     * Only to a service whose hello has host_mask (takes_host_mask()); an
+     * older one ignores it. */
+    unsigned mask_mode = 0, mask_feather = 52;
     bool operator==(const Host &o) const
     {
         return target == o.target && into == o.into && x == o.x && y == o.y && w == o.w && h == o.h &&
                src_x == o.src_x && src_y == o.src_y && src_w == o.src_w && src_h == o.src_h && shown == o.shown &&
                hide == o.hide &&
                edge_top == o.edge_top && edge_bottom == o.edge_bottom && edge_fade == o.edge_fade &&
-               edge_dim == o.edge_dim && edge_blur == o.edge_blur;
+               edge_dim == o.edge_dim && edge_blur == o.edge_blur && mask_mode == o.mask_mode &&
+               mask_feather == o.mask_feather;
     }
     bool operator!=(const Host &o) const { return !(*this == o); }
 };
@@ -510,6 +516,8 @@ public:
     bool takes_host_layers() const { return host_layers_; }
     /* The service's hello takes a host's hide (Host::hide). */
     bool takes_host_hide() const { return host_hide_; }
+    /* The service's hello takes a host's mask (Host::mask_mode). */
+    bool takes_host_mask() const { return host_mask_; }
     /* The service's hello takes a video layer's fresh_ms. */
     bool takes_fresh_ms() const { return fresh_ms_; }
     /* The service's hello takes canvases (CanvasOptions). */
@@ -661,6 +669,7 @@ private:
     bool samplers_ = false;         /* and samplers */
     bool host_layers_ = false;      /* and hosts from layers */
     bool host_hide_ = false;        /* and a host's hide */
+    bool host_mask_ = false;        /* and a host's mask */
     bool fresh_ms_ = false;         /* and a video layer's fresh_ms */
     /* Hosts from this client's layers: by hosted target, (into, message). */
     std::map<std::string, std::pair<std::string, std::string>> layer_hosts_;

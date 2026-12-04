@@ -8,7 +8,8 @@
  *   buffer keeps an older frame there, the rest is the newest;
  * - nothing is hidden under a translucent, turned or scaled-turned camera,
  *   an effect layer, an image with a transparent pixel there, an animated
- *   image, or an image whose waiting pixels are transparent;
+ *   image, or an image whose waiting pixels are transparent; a host's
+ *   video with a mask hides nothing, without one it does;
  * - with a camera, an image, a fade, a composite occluded and a composite
  *   occluding moved, hidden, shown, made translucent and turned by sets,
  *   faster than a tight budget writes, with refused flushes and writes, and
@@ -576,6 +577,58 @@ static void opaque_rules()
     r.comp->changed(img);
     r.step(1);
     ok("a scaled opaque image hides what it covers", hidden_count(m) > 15);
+}
+
+/* A host's mask fades the hosted video's edges out, so the video hides
+ * nothing under it; the same host without one hides what it covers, as any
+ * opaque video. */
+static void masked_host()
+{
+    for (uint32_t mode : {0u, 1u}) {
+        Rig r;
+        VideoLayer *m = r.video(1, r.panel, R(640, 120, 640, 480), 640, 480, 0);
+        VideoLayer *c = r.video(2, r.panel, R(704, 160, 320, 240), 320, 240, 1);
+        c->params.hosted = "map";
+        r.comp->changed(c);
+        LayerParams lp;
+        lp.rect = R(704, 160, 320, 240);
+        lp.klass = Klass::Overlay;
+        std::string err;
+        r.comp->add_effect(3, r.panel, lp, kQuadVertexShader,
+                           "#version 100\nprecision mediump float;\nvoid main() { gl_FragColor = vec4(0.0); }", 0,
+                           r.now, &err);
+        Host h;
+        h.rect = R(704, 160, 320, 240);
+        h.src = R(0, 0, W, H);
+        h.edge.mask_mode = mode;
+        const bool hosted = r.comp->host_layers(3, r.panel, r.map, h, &err);
+        m->offer(counting(640, 480, 0).data(), r.now);
+        c->offer(still(320, 240, 1).data(), r.now);
+        r.show("panel");
+        r.run(100);
+        ok(mode ? "a host's mask: its video hides nothing under it" : "the host without a mask: its video hides the tiles under it",
+           hosted && c->edge().mask_mode == mode && (hidden_count(m) > 0) == !mode);
+    }
+    /* The mask's shaders draw the picture as the kit's do: every line of the
+     * kit's but the one writing gl_FragColor is in them. */
+    auto kit_lines_in = [](const char *kit, const char *masked) {
+        const std::string k = kit, m = masked;
+        size_t n = 0;
+        for (size_t at = 0, nl; at < k.size(); at = nl + 1) {
+            nl = k.find('\n', at);
+            nl = nl == std::string::npos ? k.size() : nl;
+            const std::string line = k.substr(at, nl - at);
+            if (line.find("gl_FragColor") != std::string::npos)
+                continue;
+            if (m.find(line + "\n") == std::string::npos)
+                return false;
+            n++;
+        }
+        return n > 10;
+    };
+    ok("the mask's shaders hold the kit's atlas and packed-block shaders, line for line, but their gl_FragColor",
+       kit_lines_in(crk::kAtlasFragmentShader, kMaskAtlasFragmentShader) &&
+           kit_lines_in(crk::kBlockFragmentShader, kMaskBlockFragmentShader));
 }
 
 /* ---- never stale ----------------------------------------------------------- */
@@ -2145,6 +2198,7 @@ int main(int argc, char **argv)
         [] { cells(); },
         [] { skipped(); },
         [] { opaque_rules(); },
+        [] { masked_host(); },
         [] { never_stale(Over::Camera); },
         [] { never_stale(Over::Image); },
         [] { never_stale(Over::Blocks); },
