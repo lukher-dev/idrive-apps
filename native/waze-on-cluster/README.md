@@ -168,7 +168,10 @@ takes at most the zoom whose part is as wide as the map is (on the 800x480
 HUD 240 % at Standard, 160 % at 85 %, 113 % at 120 %, 100 % at 135 %), so the picture is
 never scaled up; the status's
 `hud_zoom_used` is the zoom in use. The default, 100 %, shows the whole
-picture, the phone's turn card and arrival-time card with it.
+picture, the phone's turn card and arrival-time card with it. `make
+hud-preview` builds a host tool that runs the same crop and scaling on a
+1088x480 BMP, to choose the centre (`make hud-preview-check` checks it on
+a test grid).
 
 **Hide map behind BMW's speed** (`hud_clear`, on by default) makes the HUD
 map black, which the HUD shows as nothing, in a rectangle of the HUD's
