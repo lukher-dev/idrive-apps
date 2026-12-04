@@ -1450,6 +1450,29 @@ test('that plan leaves the turn and arrival cards out (--eta no --turns no) wher
     }
 });
 
+test('a plan the boot step makes again advertises the geometry the conf beside the patcher asks for: 1632x720 at 250x110 mm for its tex_size 1632x720, else 1088x480 at 180x80 mm', async () => {
+    makeWorld();
+    fs.writeFileSync(CARPLAY, require('./synthetic_carplay.js').build({}).buf, { mode: 0o755 });
+    const conf = path.join(ROOT, 'geometry.conf'), was = process.env.WOC_CONF;
+    const args = ['--panel', 'high', '--coding', process.env.WOC_CODING];
+    try {
+        for (const [tex, want] of [['1632x720', '1632x720 at 250x110mm, safe 620x410 at 506,149'], ['1088x480', '1088x480 at 180x80mm, safe 504x424 at 286,16']]) {
+            fs.writeFileSync(conf, 'tex_size = ' + tex + '\n');
+            process.env.WOC_CONF = conf;
+            inmem.planFailed('carplay', args, 'a patch in carplay\'s files was put back as they ship at the start; planned again');
+            const planned = await new Promise((resolve) => recovery.retryPlan('carplay', resolve, 0, 60000));
+            const o = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'carplay_patch.js'), 'overlay', '--target', CARPLAY, '--plan', IP.plan],
+                { encoding: 'utf8' }).stdout;
+            const m = /^res:\s+PATCHED \(IC_HIGH advertises (.*)\)$/m.exec(o);
+            assert(planned && m && m[1] === want, tex + ': ' + o);
+            clearInmem();
+        }
+    } finally {
+        if (was === undefined) delete process.env.WOC_CONF; else process.env.WOC_CONF = was;
+        clearInmem();
+    }
+});
+
 test('the watcher\'s and patchd\'s decisions leave a patch of ours in carplay\'s file alone; only the boot step puts it back', async () => {
     const w = makeWorld();
     w.install('carplay', 'file-unproven');

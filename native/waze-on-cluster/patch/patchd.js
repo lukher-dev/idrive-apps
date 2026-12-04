@@ -131,6 +131,9 @@
  *                    mode (when patched): fifo | udp | avb
  *                    res, safe (when the IC_HIGH geometry is patched): the
  *                    advertised size "WxH" and its safe area "WxH+X+Y", else null
+ *                    plan_res, plan_safe: the size and safe area CarPlay's
+ *                    Patch (and an update) plans now, for the render's
+ *                    tex_size (carplay_patch.js planGeometry)
  *                    carplay (after an apply/revert that changed the binary):
  *                    restarted | deferred (takes effect at the next head-unit
  *                    start; state is unknown with that reason until then)
@@ -1191,6 +1194,12 @@ function codingConflict(coding) {
  * app shows as not supported. */
 function notSupported(why) { return 'not supported on this car (' + why + ')'; }
 
+/* The geometry CarPlay's Patch plans now ({res, safe}): the patcher's
+ * choice for the render's tex_size, null fields where it cannot say. */
+function cpGeometry() {
+    try { return require('./carplay_patch.js').planGeometry(); } catch (e) { return { res: null, safe: null }; }
+}
+
 /* Whether the owner chose the phone's cards on CarPlay's cluster map, else the default. */
 function cpTurns() {
     var v = (readText(CP_TURNS_FILE) || '').trim();
@@ -1260,7 +1269,9 @@ function status(extra, aaExtra, opts) {
     function done() {
         if (--left) return;
         var cpBusy = busy === 'carplay';
+        var plan = cpGeometry();
         var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safe, mapurl: st.mapurl,
+                    plan_res: plan.res, plan_safe: plan.safe,
                     turns: cpTurns(), removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
         if (!cpBusy && st.reason) msg.reason = st.reason;
         if (!cpBusy && st.carplay) msg.carplay = st.carplay;
@@ -2001,7 +2012,9 @@ function revert(noRestart, dropBackup, done) { revertFile(CP, noRestart, dropBac
 /* The plan's arguments for the patcher: the panel, the coding it checks,
  * the sink of the mode (avb: the stock sink; udp: the stream sink this
  * tool receives; fifo: the file:// FIFO) and the owner's cards choice
- * (withCards). */
+ * (withCards). No geometry: the patcher plans the one for the render's
+ * tex_size (carplay_patch.js GEOMETRIES), in every plan, this one's, an
+ * update's and boot recovery's. */
 function planArgs(panel, mode) {
     var args = ['--panel', panel, '--coding', CODING];
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
@@ -2011,10 +2024,14 @@ function planArgs(panel, mode) {
 
 /* args with --eta and --turns both set to the owner's cards choice now
  * (on: the arrival-time card with the turn card; off: the map-only page,
- * neither): an earlier choice in them (a plan's record) replaced. */
+ * neither): an earlier choice in them (a plan's record) replaced. A --res
+ * or --safe in them goes too, so the patcher plans the geometry for the
+ * render's tex_size (Cockpit+'s FullView build planned its own). */
 function withCards(args) {
     var out = [], v = cpTurns() === 'on' ? 'yes' : 'no';
-    for (var i = 0; i < args.length; i++) { if (args[i] === '--eta' || args[i] === '--turns') i++; else out.push(args[i]); }
+    for (var i = 0; i < args.length; i++) {
+        if (args[i] === '--eta' || args[i] === '--turns' || args[i] === '--res' || args[i] === '--safe') i++; else out.push(args[i]);
+    }
     return out.concat(['--eta', v, '--turns', v]);
 }
 

@@ -206,6 +206,7 @@ class ClusterRender extends EventEmitter {
         this.fpsCapApp = '';
         this.hostLayers = false;
         this.hostHide = false;
+        this.hostMask = false;
         this.layerHosts = new Map();   /* hosts from this app's layers: hosted target -> { into, msg } */
         this.cutouts = new Map();   /* this app's cut-outs: target and id -> message */
     }
@@ -332,6 +333,7 @@ class ClusterRender extends EventEmitter {
             this.samplers = ev.samplers === 1;   /* takes mipmapped sampling, mirror, wrap_u/v, anisotropy */
             this.hostLayers = ev.host_layers === 1;   /* takes a host from layers (host('panel', ...)) */
             this.hostHide = ev.host_hide === 1;   /* takes a host's hide */
+            this.hostMask = ev.host_mask === 1;   /* takes a host's mask_mode, mask_feather */
             this.canvases = ev.canvas === 1;   /* takes canvases and layers drawn in them */
             this.curves = ev.curves === 1;   /* takes interp ease_in, ease_out, ease_in_out, smooth */
             this.nodes = ev.nodes === 1;   /* takes pivot parts and parents */
@@ -694,7 +696,10 @@ class ClusterRender extends EventEmitter {
      * src_y, src_w, src_h (in the hosted target's pixels; sent, all four,
      * when src_w and src_h are set, else all of it), shown; edge_top,
      * edge_bottom, edge_fade, edge_dim, edge_blur (the edge drawn on the
-     * hosted picture; sent, all five, when edge_top or edge_bottom is set).
+     * hosted picture; sent, all five, when edge_top or edge_bottom is set);
+     * mask_mode, mask_feather (the mask drawn on it, to a service whose
+     * hello has host_mask 1, this.hostMask; sent with mask_mode, the
+     * feather when set).
      * Kept by target and sent again after a reconnect, until the service
      * refuses it or the scene is replaced; false, nothing sent, for a scene
      * without layers or a host of its own target.
@@ -772,6 +777,11 @@ class ClusterRender extends EventEmitter {
         }
         if (opts.edge_top || opts.edge_bottom)
             ['edge_top', 'edge_bottom', 'edge_fade', 'edge_dim', 'edge_blur'].forEach((k) => { m[k] = opts[k] || 0; });
+        /* the mask: mask_mode, with mask_feather when set (else the service's 52) */
+        if (opts.mask_mode) {
+            m.mask_mode = opts.mask_mode;
+            if (opts.mask_feather !== undefined) m.mask_feather = opts.mask_feather;
+        }
         return m;
     }
 

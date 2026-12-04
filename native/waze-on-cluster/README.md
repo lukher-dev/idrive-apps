@@ -240,10 +240,21 @@ upload budget is cluster-render's: set it with `upload_kb_per_s` in
 `/var/opt/cluster-render/cluster-render.local.conf` (cluster-render README,
 "Upload budget").
 
-The map covers the cluster's central map area, 1088x480 on the 1920x720
-panel. The patch advertises exactly that, so `tex_size` must equal it.
+The phone draws a 1632x720 picture (`tex_size`): the cluster's central
+map area, 1088x480 on the 1920x720 panel, at 1.5x and the panel's height,
+as wide as an app hosting the map on the panel shows it between the dials
+(Cockpit+'s FullView, Hyperionism/idrive7-cockpit-plus). CarPlay's patch
+advertises the size `tex_size` names (PATCH.md "Edit 4"), so the picture
+comes unscaled. On the map slot itself, with no app hosting the map, the
+picture's middle 1140x502 (at 246,108) is scaled to the slot, so the slot
+shows the map near the size a 1088x480 picture has, with the phone's turn
+and arrival-time cards inside it. That scaling runs on the head unit for
+each picture shown, on the GPU with `hosted_vpp_scale = 1`. With
+`tex_size = 1088x480` the slot gets the picture pixel for pixel, as
+before, and CarPlay's Patch plans that size.
 `src_crop` takes part of a picture of one size and scales it to `tex_size`
-(Android Auto's 1280x720 stream has its map in the top 1280x564).
+(Android Auto's 1280x720 stream has its map in the top 1280x564, which at
+1632x720 is scaled up, and of which the slot then shows the middle).
 `map_rect` draws the map stretched into a rect of the map slot.
 `target_fps` (30) caps the frame rate; `picture_fps` (0: every frame) makes
 at most that many pictures a second, which saves CPU when the phone sends
@@ -264,7 +275,7 @@ cluster, for example while an app hosts the map in its own scene. Both are
 
 | Key | What it does | When it helps | Cost |
 |---|---|---|---|
-| `hosted_vpp_scale` | While an app hosts the map and the HUD map is off, the decoder's VPP crops the host's part of each picture and scales it to the size shown, on the GPU. The CPU then copies and packs only that part and scales nothing. | A hosted map: the CPU neither copies the whole 1088x480 frame nor scales it. | VPP's scaling looks a little different from the CPU's. |
+| `hosted_vpp_scale` | While an app hosts the map and the HUD map is off, the decoder's VPP crops the host's part of each picture and scales it to the size shown, on the GPU. The CPU then copies and packs only that part and scales nothing. | A hosted map: the CPU neither copies the whole frame nor scales it. | VPP's scaling looks a little different from the CPU's. |
 | `always_packed` | Every update of the cluster's map, in its own slot or hosted, goes as packed 4x4 colour blocks, never the exact picture. Only the blocks that changed are sent, at most 64 rects an update. The whole packed picture goes once when the map's layer starts (a new stream, a new size, a host moving it). A still map sends nothing. The HUD map is not affected. | Little upload to spare: about a third of the exact bytes, or less, for the same change. | A slightly softer picture: thin lines and small text show the 4x4 blocks. |
 
 They can be used alone or together; with both, the GPU-made part is packed.
@@ -287,9 +298,10 @@ patchd moves any it finds in `waze-on-cluster.local.conf` to
 **What they need.**
 - Both: a waze-on-cluster whose `waze-on-cluster.conf` has the key. An older
   one does not read `features.conf` and sends the map as with 0.
-- `hosted_vpp_scale`: only acts while an app hosts the map (cluster-render
-  PROTOCOL.md "Hosting another target") and the HUD map is off. Otherwise
-  the map goes as with 0.
+- `hosted_vpp_scale`: only acts while the HUD map is off and an app hosts
+  the map (cluster-render PROTOCOL.md "Hosting another target") or the map
+  slot shows the middle of a picture larger than it (`tex_size` 1632x720).
+  Otherwise the map goes as with 0.
 - `always_packed`: a cluster-render whose hello has `always_packed`
   (PROTOCOL.md), `pan_blocks = 1`, and a map (or host's part) whose width
   and height are multiples of 4. waze-on-cluster reads the hello at every

@@ -357,7 +357,13 @@ Beside the layers:
   target's content (PROTOCOL.md "Hosting another target"), with an
   optional edge: the hosted picture's top and bottom rows drawn on past its
   rect, blurred and darkened, for a picture shorter than the shape it shows
-  in.
+  in. A host can also ask for a mask (`mask_mode`, `mask_feather`; the
+  hello's `host_mask` says the service takes it): a picture as wide as the
+  panel fades out towards the KOMBI's bezel, around the dials (1) or
+  between them (2, 3), over a feather of 28 to 160 px (52 by default). Its
+  shaders are compiled only when a host asks for a mask, and a masked
+  picture hides nothing under it. Ported from Cockpit+
+  (Hyperionism/idrive7-cockpit-plus, GPL-3.0).
 - **Hosting from layers** (PROTOCOL.md "Hosting from layers"): an app that
   draws a target with layers only, a cluster theme on `panel` for example,
   hosts another target there with no scene file (`host` with `into`): the

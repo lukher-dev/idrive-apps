@@ -14,8 +14,10 @@
  * reverted; the ShowUI URL sites found by structure, stock, patched, one
  * written, cut short inside either site, each of their checks broken with
  * the other edits patched, a build that adds carplay.conf's options itself
- * left alone; carplay 22.28.3's stock bytes of both edits
- * checked against the code they encode. With CARPLAY_BIN, the reference
+ * left alone; the geometry the high panel plans for the conf's tex_size
+ * and for --res, and Cockpit+'s FullView geometry read as ours; carplay
+ * 22.28.3's stock bytes of both edits checked against the code they
+ * encode. With CARPLAY_BIN, the reference
  * build's sites are the documented offsets; with CARPLAY_BINS (paths
  * separated by `:`), every other build is located or refused as recorded
  * in OTHER_BUILDS, and one not recorded is reported.
@@ -421,6 +423,55 @@ try {
     ok('plan --eta with another value: refused, no plan', r.code !== 0 && /--eta needs yes or no/.test(r.out) && !fs.existsSync(etaPlan) && fs.readFileSync(tgt).equals(orig), r.out);
     r = planEta(null, 'maybe');
     ok('plan --turns with another value: refused, no plan', r.code !== 0 && /--turns needs yes or no/.test(r.out) && !fs.existsSync(etaPlan) && fs.readFileSync(tgt).equals(orig), r.out);
+
+    /* The geometry the high panel plans, by the tex_size of the conf beside
+     * the patcher (WOC_CONF here): 1632x720 at 250x110 mm with the safe area
+     * 620x410 at 506,149 for a conf of 1632x720, the shipped one too; else
+     * 1088x480 at 180x80 mm, 504x424 at 286,16. --res names a size: the
+     * same geometry for each of those sizes, whatever the conf, any other
+     * scaled from 1088x480's; --safe sets the safe area. */
+    var geomPlan = path.join(dir, 'geom.plan'), conf = path.join(dir, 'waze-on-cluster.conf');
+    function planGeom(texSize, args) {
+        try { fs.unlinkSync(geomPlan); } catch (e) {}
+        if (texSize === null) { try { fs.unlinkSync(conf); } catch (e) {} } else fs.writeFileSync(conf, '# a conf\ntex_size = ' + texSize + '\nmap_rect =\n');
+        var env = Object.assign({}, process.env, { WOC_CONF: texSize === 'shipped' ? path.join(__dirname, '..', '..', 'waze-on-cluster.conf') : conf });
+        var p = cp.spawnSync(process.execPath, [SCRIPT, 'plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', geomPlan].concat(args || []),
+            { encoding: 'utf8', env: env });
+        var o = fs.existsSync(geomPlan) ? cp.spawnSync(process.execPath, [SCRIPT, 'overlay', '--target', tgt, '--plan', geomPlan], { encoding: 'utf8' }).stdout : '';
+        var m = /^res:\s+PATCHED \(IC_HIGH advertises (.*)\)$/m.exec(o || '');
+        return m ? m[1] : 'no plan: ' + p.stdout + p.stderr;
+    }
+    var G1088 = '1088x480 at 180x80mm, safe 504x424 at 286,16', G1632 = '1632x720 at 250x110mm, safe 620x410 at 506,149';
+    [[null, G1088, 'no conf'], ['1088x480', G1088, 'a conf of 1088x480'], ['960x424', G1088, 'a conf of another size'],
+        ['1632x720', G1632, 'a conf of 1632x720'], ['shipped', G1632, 'the shipped conf']].forEach(function (t) {
+        r = planGeom(t[0]);
+        ok('plan, ' + t[2] + ': ' + t[1], r === t[1], r);
+    });
+    r = planGeom(null, ['--res', '1632x720']);
+    ok('plan --res 1632x720, no conf: ' + G1632, r === G1632, r);
+    r = planGeom('1632x720', ['--res', '1088x480']);
+    ok('plan --res 1088x480, a conf of 1632x720: ' + G1088, r === G1088, r);
+    r = planGeom('1632x720', ['--res', '800x360']);
+    ok('plan --res 800x360, a conf of 1632x720: scaled from 1088x480\'s, at 180x80 mm', r === '800x360 at 180x80mm, safe 371x318 at 210,12', r);
+    r = planGeom('1632x720', ['--safe', '840x570+396+40']);
+    ok('plan --safe 840x570+396+40, a conf of 1632x720: that safe area', r === '1632x720 at 250x110mm, safe 840x570 at 396,40', r);
+    try { fs.unlinkSync(conf); } catch (e) {}
+    ok('plans leave carplay as it is', fs.readFileSync(tgt).equals(orig));
+
+    /* Earlier geometries read as this tool's (patched), so CarPlay's Patch
+     * replaces them: Cockpit+'s FullView (1632x720, the safe area 840x570 at
+     * 396,40) at 138x61 mm and at 180x80 mm. */
+    [[138, 61], [180, 80]].forEach(function (mm) {
+        var e = Buffer.from(orig);
+        e.writeUInt32LE(mm[0], at.mm); e.writeUInt32LE(mm[1], at.mm + 4); e.writeUInt32LE(1632, at.px); e.writeUInt32LE(720, at.px + 4);
+        e.writeUInt16LE(0, at.safe1); e.writeUInt16LE(0, at.safe1 + 2); e.writeUInt32LE(840, at.safe1 + 4);
+        e.writeUInt32LE(570, at.safe2); e.writeUInt16LE(396, at.safe2 + 4); e.writeUInt16LE(40, at.safe2 + 6);
+        fs.writeFileSync(tgt, e);
+        r = run(['status', '--target', tgt]);
+        ok('Cockpit+\'s FullView geometry at ' + mm.join('x') + ' mm: ours, patched',
+            new RegExp('^res:\\s+PATCHED \\(IC_HIGH advertises 1632x720 at ' + mm.join('x') + 'mm, safe 840x570 at 396,40\\)$', 'm').test(r.out), r.out);
+    });
+    fs.writeFileSync(tgt, orig);
 
     /* One map URL site written and not the other: unrecognised; revert
      * writes the whole backup. */

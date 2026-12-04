@@ -49,6 +49,11 @@ default, as before; unticked, CarPlay asks the phone for the map alone. A
 change applies CarPlay's patch again and takes effect after the head unit
 restarts.
 
+CarPlay's patch for the full-screen 1632x720 cluster map (the size Maps on
+cluster now draws, which Cockpit+ shows between the dials) counts as
+Patched. A patch made for the other size, including Cockpit+'s FullView
+one, shows Update needed, and Patch writes the one Maps on cluster asks for.
+
 ## 0.6.20
 
 The app opens faster and uses less background CPU and memory by preparing the Logs QR code only when Logs is opened and backing off driver-profile checks when no user is signed in.

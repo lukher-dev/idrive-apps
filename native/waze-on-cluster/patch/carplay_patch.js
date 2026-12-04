@@ -29,13 +29,16 @@
  *            areas, held as four `movabs` immediates in one builder function.
  *            The stock cluster display is larger than the part this tool
  *            shows, so the patch with `--panel high` rewrites the geometry to the
- *            displayed size (1088x480 px at 180x80 mm, view area the full
- *            frame) and the phone renders its cluster map at that size. The
- *            safe area, where the phone keeps its guidance UI, is the part of
- *            the frame between the gauges' native readouts (504x424 at
- *            286,16). `--res WxH` picks another pixel size at the same
- *            physical size, `--safe` another safe area; `--res stock`, and
- *            `--panel mid`, keep the build's stock geometry.
+ *            displayed size, view area the full frame, and the phone renders
+ *            its cluster map at that size: the tex_size of the
+ *            waze-on-cluster.conf beside this file ($WOC_CONF), 1632x720 px
+ *            at 250x110 mm, or 1088x480 px at 180x80 mm for any other. The
+ *            safe area, where the phone keeps its guidance UI, is 620x410 at
+ *            506,149 or the part of the frame between the gauges' native
+ *            readouts (504x424 at 286,16). `--res WxH` picks a pixel size
+ *            (another at 1088x480's physical size), `--safe` another safe
+ *            area; `--res stock`, and `--panel mid`, keep the build's stock
+ *            geometry.
  *
  *   mapurl   the cluster display's initial URL. CarPlay hands the phone an
  *            empty initial URL for the cluster display, so the phone streams
@@ -159,26 +162,44 @@ var SHIPPED = {
     },
 };
 
-/* The geometry `--panel high` advertises: the cluster's 1088x480 central map
- * area, which the render's texture covers pixel for pixel, at 180x80 mm
- * (PATCH.md "Edit 4"). The map area is 138x61 mm of glass, but iOS lays
- * out its cluster card for apps other than Apple Maps from the safe area
- * and the physical size: at 138 mm the default safe area gets no layout,
- * above about 173 mm the "center" one, and the content is drawn smaller.
- * Every geometry this tool plans has this physical size, and every one
- * earlier releases wrote one in RES_EARLIER_MM, which tells it from a
- * build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 480, mmw: 180, mmh: 80 };
+/* The geometries `--panel high` advertises (PATCH.md "Edit 4"), by the
+ * pixel size of the picture the render takes (waze-on-cluster.conf's
+ * tex_size, confGeometry): pixel size, physical size and safe area, the
+ * view area the full frame. iOS lays out its cluster cards for apps other
+ * than Apple Maps from the safe area and the physical size: its "center"
+ * layout (the turn card at the safe area's top, the arrival-time card at
+ * its bottom) only for a safe area narrower than 100.98 * W / mm px and
+ * taller than 58.65 * W / mm px, W the frame's width in px and mm its
+ * physical width (iOS 26.1's CPSInstrumentClusterCardLayout), and the
+ * content is drawn smaller as the physical size grows.
+ *   - 1088x480, the cluster's central map area, which the map slot shows
+ *     pixel for pixel, at 180x80 mm (the glass is 138x61 mm, where the
+ *     safe area gets no layout): the safe area 504x424 at 286,16, x from
+ *     BMW's own IC_MID safe area (which lies inside the map area), y from
+ *     16 to 440, so iOS's turn card clears BMW's top band.
+ *   - 1632x720, that area at 1.5x and the panel's height, which an app
+ *     hosting the map on the panel shows between the dials (Cockpit+'s
+ *     FullView, PATCH.md "Safe area"), at 250x110 mm: the safe area 620x410
+ *     at 506,149, centred where the panel's centre lands, inside what that
+ *     app's bezel mask leaves wholly opaque at its default feather.
+ * The physical size tells this tool's geometry from a build's stock one:
+ * every geometry this tool plans has one of these, every one earlier
+ * releases wrote one in RES_EARLIER_MM. */
+var GEOMETRIES = [
+    { w: 1088, h: 480, mmw: 180, mmh: 80, safe: { x: 286, y: 16, w: 504, h: 424 } },
+    { w: 1632, h: 720, mmw: 250, mmh: 110, safe: { x: 506, y: 149, w: 620, h: 410 } },
+];
+/* The default, and what --res sizes the table lacks are scaled from: at its
+ * physical size, its safe area scaled to theirs. The safe areas earlier
+ * releases wrote (504x368 at 286,72; 0.10.6's 476x306 at 306,72) read as
+ * patched, and the patch rewrites them. */
+var RES_DEFAULT = GEOMETRIES[0];
+var SAFE_DEFAULT = RES_DEFAULT.safe;
 /* The physical size earlier releases wrote, still read as this tool's. */
 var RES_EARLIER_MM = [{ mmw: 138, mmh: 61 }];
-/* The default safe area in the 1088x480 frame (PATCH.md "Safe area"): x
- * from BMW's own IC_MID safe area (which lies inside the map area), y from
- * 16 to 440, so iOS's turn card, at the safe area's top, clears BMW's top
- * band and the arrival-time card sits at its bottom. Other --res sizes
- * scale it. The safe areas earlier releases wrote (504x368 at 286,72;
- * 0.10.6's 476x306 at 306,72) read as patched, and the patch rewrites
- * them. */
-var SAFE_DEFAULT = { x: 286, y: 16, w: 504, h: 424 };
+/* The render's configuration, beside this file in an install: its tex_size
+ * picks the geometry a plan without --res advertises. */
+var CONF = process.env.WOC_CONF || path.join(__dirname, 'waze-on-cluster.conf');
 var EDITS = ['variant', 'sink', 'selfstart', 'res'];
 var URL_EDITS = ['mapurl', 'showui'];
 
@@ -299,7 +320,7 @@ function resState(buf, r) {
     if (!r.ok) return { state: 'unknown', reason: r.reason };
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
-    var ours = [RES_DEFAULT].concat(RES_EARLIER_MM).some(function (m) { return g.mmw === m.mmw && g.mmh === m.mmh; });
+    var ours = GEOMETRIES.concat(RES_EARLIER_MM).some(function (m) { return g.mmw === m.mmw && g.mmh === m.mmh; });
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
@@ -477,28 +498,52 @@ function sinkUrlFor(capture, sink) {
     return 'file://' + capture + '?mime_type=video/H264';
 }
 
+/* The geometry of GEOMETRIES for a picture of w x h, or null. */
+function geometryOf(w, h) {
+    return GEOMETRIES.filter(function (g) { return g.w === w && g.h === h; })[0] || null;
+}
+
+/* The geometry a plan without --res advertises: GEOMETRIES' for the conf's
+ * tex_size, else RES_DEFAULT (no conf, no tex_size, another size). */
+function confGeometry() {
+    var text = '';
+    try { text = fs.readFileSync(CONF, 'utf8'); } catch (e) {}
+    var m = /^[ \t]*tex_size[ \t]*=[ \t]*([0-9]+)x([0-9]+)[ \t]*$/m.exec(text);
+    return (m && geometryOf(parseInt(m[1], 10), parseInt(m[2], 10))) || RES_DEFAULT;
+}
+
+/* What CarPlay's Patch plans now, as patchd's status names it: { res: 'WxH',
+ * safe: 'WxH+X+Y' }. */
+function planGeometry() {
+    var g = confGeometry();
+    return { res: g.w + 'x' + g.h, safe: g.safe.w + 'x' + g.safe.h + '+' + g.safe.x + '+' + g.safe.y };
+}
+
 /* The geometry the patch writes, or null for the build's stock IC_HIGH
  * geometry (--res stock and the mid panel; the mid builder is never
- * rewritten). The high panel advertises this tool's display size: --res WxH,
- * or the default, at RES_DEFAULT's physical size, with the default safe
- * area scaled to that size, --safe WxH+X+Y, or --safe full (the whole frame). */
+ * rewritten). The high panel advertises this tool's display size: --res WxH
+ * or, without it, the conf's (confGeometry), GEOMETRIES' for a size it
+ * has, any other at RES_DEFAULT's physical size with its safe area scaled
+ * to that size; --safe WxH+X+Y, or --safe full (the whole frame), sets
+ * the safe area. */
 function resFor(panel, res, safe) {
     if (res !== undefined && panel !== 'high') die('--res rewrites the IC_HIGH geometry; it goes with --panel high');
     if (safe !== undefined && (panel !== 'high' || res === 'stock')) die('--safe sets the safe area of the advertised size; it goes with --panel high, not --res stock');
     if (panel !== 'high' || res === 'stock') return null;
-    var w = RES_DEFAULT.w, h = RES_DEFAULT.h;
+    var base = res === undefined ? confGeometry() : RES_DEFAULT, w = base.w, h = base.h;
     if (res !== undefined) {
         var m = /^([0-9]+)x([0-9]+)$/.exec(res || '');
         if (!m) die('--res needs WxH (e.g. 1088x480) or "stock"');
         w = parseInt(m[1], 10); h = parseInt(m[2], 10);
         if (w < 16 || w > 1920 || h < 16 || h > 1080 || (w % 2) !== 0 || (h % 2) !== 0)
             die('--res ' + res + ' out of range: width 16..1920, height 16..1080, both even (H.264)');
+        base = geometryOf(w, h) || RES_DEFAULT;
     }
-    /* The default safe area's edges, scaled from the default size. */
-    var d = SAFE_DEFAULT, dw = RES_DEFAULT.w, dh = RES_DEFAULT.h;
+    /* The safe area's edges, scaled from the geometry's size (1:1 for its own). */
+    var d = base.safe, dw = base.w, dh = base.h;
     var x0 = Math.round(d.x * w / dw), x1 = Math.round((d.x + d.w) * w / dw);
     var y0 = Math.round(d.y * h / dh), y1 = Math.round((d.y + d.h) * h / dh);
-    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };
+    var g = { w: w, h: h, mmw: base.mmw, mmh: base.mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };
     if (safe === 'full') {
         g.safew = w; g.safeh = h; g.safex = 0; g.safey = 0;
     } else if (safe !== undefined) {
@@ -1014,6 +1059,6 @@ function foreignIn(target, pre) {
  * apply wrote, for the tests' fixtures. */
 module.exports = { trustedBackup: trustedBackup, SHIPPED: SHIPPED, parsePlan: parsePlan, overlay: overlay, againstPlan: againstPlan, planOf: planOf,
     foreignIn: foreignIn, edited: edited, classify: classify, resFor: resFor, sinkUrlFor: sinkUrlFor, showUiUrlFor: showUiUrlFor,
-    revertRecord: revertRecord };
+    revertRecord: revertRecord, planGeometry: planGeometry };
 
 if (require.main === module) main();

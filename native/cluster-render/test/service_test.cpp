@@ -1582,6 +1582,66 @@ static void layers_and_hosting()
     r.pump(100);
     ok("hosted again without an edge: no edge quads", b.hosts.count("map") && g->visible().size() == 2);
 
+    /* The host's mask: the producer's video drawn by the mask's effects,
+     * compiled at the first host that asks for one, its mode, feather and
+     * place in the panel in u_mask, its size in u_mask_sz, following the
+     * video's rect; out of range refused; without it, the video's own
+     * effect again. */
+    auto mask_effects = [&r]() {
+        int n = 0;
+        for (const auto &kv : r.gpu.effects)
+            n += kv.second.find("u_mask") != std::string::npos;
+        return n;
+    };
+    auto masked_quads = [&g]() {
+        std::vector<FakeQuad> out;
+        for (int q : g->visible())
+            if (g->shown.quads.at(q).uniforms.count("u_mask"))
+                out.push_back(g->shown.quads.at(q));
+        return out;
+    };
+    ok("the hello says the service takes a host's mask; no mask effect compiled before a host asks for one",
+       a.takes_host_mask() && mask_effects() == 0);
+    cr::Host mh = h;
+    mh.mask_mode = 1;
+    mh.mask_feather = 80;
+    a.host(sc, mh);
+    r.pump(100);
+    std::vector<FakeQuad> masked = masked_quads();
+    ok("a mask: its two effects compiled, the video's quad drawn by the atlas one, mode 1, feather 80 and its place "
+       "in u_mask, its size in u_mask_sz; the status names it",
+       mask_effects() == 2 && masked.size() == 1 && g->visible().size() == 2 && masked[0].r.x == 700 &&
+           masked[0].r.w == 560 && r.gpu.effects[masked[0].effect].find("u_mask") != std::string::npos &&
+           masked[0].uniforms["u_mask"] == std::vector<float>({1, 80, 700, 160}) &&
+           masked[0].uniforms["u_mask_sz"] == std::vector<float>({560, 400}) &&
+           masked[0].uniforms["u_opacity"][0] > 0 && eb.layer[video] == "shown" &&
+           has(r.svc->server().status_text(r.now), "its mask 1 (feather 80)"));
+    mh.x = 704;
+    a.host(sc, mh);
+    hl.x = 704;
+    b.set(video, hl);
+    r.pump(100);
+    masked = masked_quads();
+    ok("the video moved: the mask follows its rect, no effect compiled again",
+       mask_effects() == 2 && masked.size() == 1 && masked[0].uniforms["u_mask"] == std::vector<float>({1, 80, 704, 160}));
+    cr::Host bad = mh;
+    bad.mask_mode = 4;
+    a.host(sc, bad);
+    r.pump(100);
+    bad = mh;
+    bad.mask_feather = 161;
+    a.host(sc, bad);
+    r.pump(100);
+    ok("a mask out of range refused", has(ea.errors, "host: mask_mode must be a number from 0 to 3") &&
+                                          has(ea.errors, "host: mask_feather must be a number from 0 to 160"));
+    hl.x = 700;
+    b.set(video, hl);
+    a.host(sc, h);
+    r.pump(100);
+    ok("hosted again without a mask: the video's own effect, no u_mask",
+       b.hosts.count("map") && g->visible().size() == 2 && masked_quads().empty() &&
+           !has(r.svc->server().status_text(r.now), "its mask"));
+
     /* The video's write refused: it holds the target (a half-written
      * buffer); the file's edits flush all the same. */
     g->write_budget = 0;
@@ -2392,6 +2452,17 @@ static void hosting_from_layers()
     for (int q : g->visible())
         edges += g->shown.quads.at(q).uniforms.count("u_edge") ? 1 : 0;
     ok("layer hosts: an edge drawn on the hosted video", edges == 2);
+    /* So does the mask, its feather 52 by default. */
+    cr::Host mh = h;
+    mh.mask_mode = 2;
+    a.host(mh);
+    r.pump(100);
+    std::vector<float> mask;
+    for (int q : g->visible())
+        if (g->shown.quads.at(q).uniforms.count("u_mask"))
+            mask = g->shown.quads.at(q).uniforms.at("u_mask");
+    ok("layer hosts: a mask drawn on the hosted video, its feather 52 by default",
+       mask.size() == 4 && mask[0] == 2 && mask[1] == 52);
     a.host(h);
     r.pump(100);
 

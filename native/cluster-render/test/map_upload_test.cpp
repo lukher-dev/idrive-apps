@@ -76,9 +76,15 @@ static void test_geometry()
     ok("HUD 800x480 keeps its original smaller map", quad_is(map_quad(800, 480, 1088, 480), 173, 140, 453, 200));
     ok("square texture in the map slot: pillarboxed", quad_is(map_quad(1088, 480, 480, 480), 304, 0, 480, 480));
 
+    ok("map slot, 1632x720 texture: scaled to fill it", quad_is(map_quad(1088, 480, 1632, 720), 0, 0, 1088, 480));
+    ok("whole-panel, 1632x720 texture: the map area, centred", quad_is(map_quad(1920, 720, 1632, 720), 416, 120, 1088, 480));
+
     ok("1088x480 is a valid texture", texture_size_error(1088, 480) == nullptr);
     ok("720x320 is a valid texture", texture_size_error(720, 320) == nullptr);
-    ok("larger than the map area is refused", texture_size_error(1090, 480) != nullptr);
+    ok("1632x720 (the map area at 1.5x, the panel's height) is a valid texture", texture_size_error(1632, 720) == nullptr);
+    ok("wider than the map area, up to 1632, is valid", texture_size_error(1092, 480) == nullptr);
+    ok("wider than 1632 is refused", texture_size_error(1636, 720) != nullptr);
+    ok("higher than 720 is refused", texture_size_error(1632, 722) != nullptr);
     ok("odd size is refused", texture_size_error(1087, 480) != nullptr);
     ok("width not a multiple of 4 is refused", texture_size_error(750, 330) != nullptr);
     ok("smaller than 64x32 is refused", texture_size_error(60, 30) != nullptr);

@@ -94,7 +94,9 @@
  *   the F Series one): the layer made again inside the new size, and left
  *   as it is when a hello has the same size (renderer_hud_resized); the
  *   speed patch held inside the new size, the status reporting where it is
- *   (hud_clear_resized). */
+ *   (hud_clear_resized);
+ * - the full-screen 1632x720 picture (full_picture): its middle on the map
+ *   slot, hosted as Cockpit+ hosts it, the whole of it in a map_rect. */
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -107,6 +109,7 @@
 #include <fstream>
 #include <cstdio>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1124,6 +1127,102 @@ static void hosting()
     (void)removed;
 }
 
+/* A w x h atlas, like atlas() (rows of luma, neutral chroma). */
+static std::vector<uint8_t> atlas_of(uint32_t w, uint32_t h, int seed)
+{
+    std::vector<uint8_t> f((size_t)w * (h + h / 2));
+    for (size_t i = 0; i < f.size(); i++)
+        f[i] = (uint8_t)(i < (size_t)w * h ? (i / 5 + seed * 17) & 0xff : 128);
+    return f;
+}
+
+/* The full-screen picture, 1632x720 (waze-on-cluster.conf's tex_size, the
+ * shipped one too): unhosted on the map slot, its middle 1140x502 (at
+ * 246,108) scaled to the slot's 1088x480, so the slot shows the map near
+ * the size a 1088x480 picture has, not the whole picture squeezed in; with
+ * map_rect, the whole picture in the rect; hosted as Cockpit+ hosts it
+ * (from its layers into the panel at 144,76 1632x540, the map target's rows
+ * 50 to 410 of 480), the picture's rows 74 to 616, as wide as they are,
+ * 542 rows to 540. */
+static void full_picture()
+{
+    {
+        std::ifstream conf("waze-on-cluster.conf");
+        std::stringstream text;
+        text << conf.rdbuf();
+        unsigned w = 0, h = 0;
+        const size_t at = text.str().find("\ntex_size = ");
+        const bool read = at != std::string::npos && std::sscanf(text.str().c_str() + at, "\ntex_size = %ux%u", &w, &h) == 2;
+        ok("the shipped waze-on-cluster.conf: tex_size 1632x720, a size the kit takes",
+           read && w == 1632 && h == 720 && !crk::texture_size_error(w, h));
+    }
+    const std::vector<uint8_t> f = atlas_of(1632, 720, 5);
+    Rig r;
+    FeedConfig fc;
+    fc.socket = r.path;
+    fc.video.level_bits = 0;
+    fc.video.w = 1632;
+    fc.video.h = 720;
+    r.feed.reset(new MapFeed(fc));
+    r.feed->set_stream(true, false, Picture::Shown);
+    r.pump(2500, &f);
+    AtlasScaler ref;
+    std::vector<uint8_t> mid;
+    ref.configure(1632, 720, 1088, 480, 0, 246, 108, 1140, 502);
+    ref.scale(f.data(), &mid);
+    /* the map's layer, beside the theme's below */
+    const auto video = [&r]() -> const crs::Layer * {
+        for (const crs::Layer *x : r.svc->compositor().layers())
+            if (std::string(x->kind()) == "video")
+                return x;
+        return nullptr;
+    };
+    const crs::Layer *l = video();
+    bool with = false;
+    ok("1632x720 on the map slot: the picture's middle 1140x502 at 246,108, scaled to the slot's 1088x480",
+       r.st().state == "showing" && r.st().target == "map" && !r.st().hosted && l && l->params.rect.x == 0 &&
+           l->params.rect.y == 0 && l->params.rect.w == 1088 && l->params.rect.h == 480 && r.drawing("map", mid, &with) &&
+           with && r.feed->scaled_frames() > 0);
+
+    std::unique_ptr<cr::Client> theme(new cr::Client("theme", r.path));
+    r.other = theme.get();
+    r.pump(100, &f);
+    const cr::EffectOptions fx{"#version 100\nvoid main(){gl_FragColor=vec4(0.0);}", "", 0};
+    cr::LayerOptions bg;
+    bg.target = "panel";
+    theme->effect(bg, fx);
+    r.pump(1500, &f);
+    cr::Host h;
+    h.into = "panel";
+    h.target = "map";
+    h.x = 144; h.y = 76; h.w = 1632; h.h = 540;
+    h.src_x = 0; h.src_y = 50; h.src_w = 1088; h.src_h = 360;
+    theme->host(h);
+    r.pump(2500, &f);
+    std::vector<uint8_t> band;
+    ref.configure(1632, 720, 1632, 540, 0, 0, 74, 1632, 542);
+    ref.scale(f.data(), &band);
+    l = video();
+    ok("hosted as Cockpit+ hosts it: in the panel at 144,76 1632x540, the picture's rows 74 to 616",
+       r.st().state == "showing" && r.st().target == "panel" && r.st().hosted && l && l->params.rect.x == 144 &&
+           l->params.rect.y == 76 && l->params.rect.w == 1632 && l->params.rect.h == 540 &&
+           r.drawing("panel", band, &with) && with);
+    r.other = nullptr;
+    theme.reset();
+    r.pump(2500, &f);
+    ok("the host gone: the middle on the map slot again", r.st().target == "map" && !r.st().hosted &&
+                                                              r.drawing("map", mid, &with) && with);
+
+    fc.rect = MapRect{272, 120, 544, 240};
+    r.feed.reset(new MapFeed(fc));
+    r.feed->set_stream(true, false, Picture::Shown);
+    r.pump(2500, &f);
+    l = video();
+    ok("with map_rect: the whole 1632x720 picture, in the rect", r.st().state == "showing" && l &&
+                                                                    l->params.rect.x == 272 && l->params.rect.w == 544 &&
+                                                                    r.drawing("map", f, &with) && with);
+}
+
 /* A theme drawing the panel with layers only hosting the map, no scene
  * (cluster-render PROTOCOL.md "Hosting from layers"): the map moves into the
  * panel at the host's rect, with the host's part, its own slot released,
@@ -2092,6 +2191,7 @@ int main()
     setvbuf(stdout, nullptr, _IONBF, 0);
     hosting();
     layers_hosting();
+    full_picture();
     hosted_wake();
     vpp_hosting();
     always_packed_map();

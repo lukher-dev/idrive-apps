@@ -298,6 +298,9 @@ class FakePatch extends LineServer {
         this.panel = null;
         this.res = null;    /* the advertised geometry patchd reports: "WxH" */
         this.safe = null;   /* and its safe area: "WxH+X+Y" */
+        /* the geometry CarPlay's Patch plans (plan_res, plan_safe); undefined: a daemon that does not say */
+        this.planRes = undefined;
+        this.planSafe = undefined;
         this.mapurl = undefined;   /* the map URL edit: 'eta' | 'no-eta' | 'off' | null; undefined: a daemon that does not send it */
         this.turns = 'on';         /* the turn and arrival cards chosen: 'on' (patchd's default) | 'off'; undefined: a daemon without the choice */
         this.carplay = null;  /* 'deferred' once a patch is written but not active */
@@ -368,7 +371,7 @@ class FakePatch extends LineServer {
 
     _status() {
         return { ev: 'status', state: this.busy ? 'busy' : this.state, panel: this.panel,
-            res: this.res, safe: this.safe, mapurl: this.mapurl, turns: this.turns, carplay: this.carplay, reason: this.reason,
+            res: this.res, safe: this.safe, plan_res: this.planRes, plan_safe: this.planSafe, mapurl: this.mapurl, turns: this.turns, carplay: this.carplay, reason: this.reason,
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
@@ -505,9 +508,10 @@ class FakePatch extends LineServer {
                 this.state = 'patched';
                 this.panel = msg.panel;
                 /* The geometry the patcher writes: the high panel's size and
-                 * safe area; the mid panel keeps the stock geometry. */
-                this.res = msg.panel === 'high' ? '1088x480' : null;
-                this.safe = msg.panel === 'high' ? '504x424+286+16' : null;
+                 * safe area, the one patchd says it plans, else 1088x480's;
+                 * the mid panel keeps the stock geometry. */
+                this.res = msg.panel === 'high' ? this.planRes || '1088x480' : null;
+                this.safe = msg.panel === 'high' ? this.planSafe || '504x424+286+16' : null;
                 if (this.mapurl !== undefined) this.mapurl = 'eta';
                 this.reason = 'restarted';
                 this.log('apply done');

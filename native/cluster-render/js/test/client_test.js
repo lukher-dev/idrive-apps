@@ -11,8 +11,8 @@
  * back by themselves; a synthetic scene file on the panel, shown with the
  * layers there waiting, its edit lines kept by key, a malformed one and one
  * changing nothing reported, and dropped; one with layers, the layers drawn
- * over it, hosting the map, shown and hidden, the other client told, and the
- * host ended when it is dropped; a host from a theme's layers (no scene),
+ * over it, hosting the map, shown and hidden, the other client told, its
+ * edge and its mask sent as set, and the host ended when it is dropped; a host from a theme's layers (no scene),
  * kept before the connection and sent after the hello, live while a layer
  * of it is visible (the hosting event saying so, and why not), hidden with
  * hide (hosted, shown 0) and without it (not hosted), refused, a
@@ -256,6 +256,16 @@ async function main() {
     ovl.host(over, { target: 'map', x: 700, y: 160, w: 560, h: 400, src_x: 264, src_w: 560, src_h: 400, src_y: 40, edge_top: 40, edge_blur: 33 });
     ok('an edge out of range refused', await until(() =>
         eo.refused.some((r) => r.indexOf('host: edge_blur must be a number from 0 to 32') === 0), 2000));
+    ok('no mask unless mask_mode is set', !('mask_mode' in edged) && !('mask_feather' in edged));
+    ovl.host(over, { target: 'map', x: 700, y: 160, w: 560, h: 400, mask_mode: 2 });
+    const masked = ovl.layers.get(over).hosts.get('map');
+    status = '';
+    ovl.status();
+    ok('a mask: mask_mode sent, mask_feather only when set, the service\'s 52 then; the hello says the service takes one',
+        ovl.hostMask === true && masked.mask_mode === 2 && !('mask_feather' in masked) &&
+        await until(() => status.indexOf('its mask 2 (feather 52)') >= 0, 1000));
+    ovl.host(over, { target: 'map', x: 700, y: 160, w: 560, h: 400, mask_mode: 1, mask_feather: 84 });
+    ok('a mask with its feather: both sent', ovl.layers.get(over).hosts.get('map').mask_feather === 84);
     ovl.host(over, { target: 'map', x: 700, y: 160, w: 560, h: 400, src_x: 264, src_w: 560, src_h: 400, src_y: 40 });
     ok('hosted again', await until(() => hosted[hosted.length - 1] === 'map:panel:1:560', 2000));
     ovl.host(over, { target: 'map', x: 1800, y: 160, w: 560, h: 400 });
