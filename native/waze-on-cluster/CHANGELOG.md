@@ -45,7 +45,8 @@ The phone draws the cluster map at 1632x720, as wide as an app hosting the
 map on the panel (Cockpit+'s FullView) shows it between the dials. With no
 such app the cluster's own map area shows the picture's middle, near the
 size it had before. `tex_size = 1088x480` in the conf brings back the
-picture the map area showed whole. Ported from Cockpit+
+picture the map area showed whole. It needs the cluster-render released
+with it, which takes pictures of that size. Ported from Cockpit+
 (Hyperionism/idrive7-cockpit-plus).
 
 CarPlay's patch tells the iPhone the size the conf's `tex_size` names:
