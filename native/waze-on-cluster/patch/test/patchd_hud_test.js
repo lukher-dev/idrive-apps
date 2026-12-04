@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* patchd's map settings ({"cmd":"cluster"}, "hud", "hud-size", "hud-pos",
- * "hud-keep-shown"):
+ * "hud-keep-shown", "hud-zoom", "hud-clear", "hud-clear-rect"):
  * each saved in map.state.conf for the render's next start, replacing an
  * earlier value and keeping the other lines, waze-on-cluster.local.conf
  * untouched; a bad value is refused and nothing written. A burst of changes
@@ -88,7 +88,7 @@ function ask(obj) {
             buf.split('\n').forEach(function (l) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
-                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown|hud-zoom|hud-clear|hud-clear-rect)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -131,12 +131,16 @@ function ok(name, cond) {
     r = await ask({ cmd: 'hud-size', hud_width_pct: 85 });
     ok('a new size replaces it', r.ok && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 85\n');
     r = await ask({ cmd: 'hud-size', hud_width_pct: 100 });
-    ok('100 % is saved as the widest, 85 %', r.ok && r.hud_width_pct === 85 && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 85\n');
+    ok('100 % is saved as it is', r.ok && r.hud_width_pct === 100 && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 100\n');
+    r = await ask({ cmd: 'hud-size', hud_width_pct: 135 });
+    ok('the widest, 135 %, is saved as it is', r.ok && r.hud_width_pct === 135 && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 135\n');
     r = await ask({ cmd: 'hud-size', hud_width_pct: 10 });
-    ok('an out-of-range size is refused, nothing written', !r.ok && /hud_width_pct = 85\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    var r2 = await ask({ cmd: 'hud-size', hud_width_pct: 136 }), r3 = await ask({ cmd: 'hud-size', hud_width_pct: 70.5 });
+    ok('a size outside 0 or 20-135, or not a whole number, is refused, nothing written', !r.ok && !r2.ok && !r3.ok &&
+        /20-135/.test(r.reason) && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 135\n', JSON.stringify(r));
     r = await ask({ cmd: 'hud-pos', hud_x: 40, hud_y: -20 });
     ok('the HUD position is saved next to the size, in one write', r.ok && r.hud_offset_x === 40 && r.hud_offset_y === -20 &&
-        fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 85\nhud_offset_x = 40\nhud_offset_y = -20\n');
+        fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 135\nhud_offset_x = 40\nhud_offset_y = -20\n');
     r = await ask({ cmd: 'hud-pos', hud_x: 0, hud_y: 0 });
     ok('centred again: both replaced', r.ok && /hud_offset_x = 0\nhud_offset_y = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-pos', hud_x: 900, hud_y: 0 });
@@ -151,6 +155,46 @@ function ok(name, cond) {
     state = fs.readFileSync(STATE, 'utf8');
     r = await ask({ cmd: 'hud-keep-shown', on: '1' });
     ok('a keep-shown that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
+    r = await ask({ cmd: 'hud-zoom', pct: 150 });
+    ok('the HUD map\'s zoom is saved next to them', r.ok && r.hud_zoom_pct === 150 &&
+        /hud_keep_shown = 0\nhud_zoom_pct = 150\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'hud-zoom', pct: 250 });
+    ok('the widest zoom, 250, is saved', r.ok && /hud_zoom_pct = 250\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    state = fs.readFileSync(STATE, 'utf8');
+    r = await ask({ cmd: 'hud-zoom', pct: 260 });
+    var r2 = await ask({ cmd: 'hud-zoom', pct: 99 }), r3 = await ask({ cmd: 'hud-zoom', pct: '150' }), r4 = await ask({ cmd: 'hud-zoom', pct: 150.5 });
+    ok('a zoom outside 100-250, or not a whole number, is refused, nothing written', !r.ok && !r2.ok && !r3.ok && !r4.ok &&
+        fs.readFileSync(STATE, 'utf8') === state);
+    r = await ask({ cmd: 'hud-clear', on: 1 });
+    ok('the HUD map hidden behind the speed is saved next to them', r.ok && r.hud_clear === 1 &&
+        /hud_zoom_pct = 250\nhud_clear = 1\n$/.test(fs.readFileSync(STATE, 'utf8')), JSON.stringify(r));
+    r = await ask({ cmd: 'hud-clear', on: 0 });
+    ok('and off again', r.ok && r.hud_clear === 0 && /hud_clear = 0\n$/.test(fs.readFileSync(STATE, 'utf8')), JSON.stringify(r));
+    state = fs.readFileSync(STATE, 'utf8');
+    var refused = [], i;
+    var badOn = [2, -1, '1', true, null];
+    for (i = 0; i < badOn.length; i++) refused.push(await ask({ cmd: 'hud-clear', on: badOn[i] }));
+    refused.push(await ask({ cmd: 'hud-clear' }));
+    ok('hud-clear other than 0 or 1, or missing, is refused, nothing written',
+        refused.every(function (x) { return !x.ok && !!x.reason; }) && fs.readFileSync(STATE, 'utf8') === state, JSON.stringify(refused));
+    r = await ask({ cmd: 'hud-clear-rect', x: 120, y: 300, w: 260, h: 100 });
+    ok('the speed area is saved, its four keys together', r.ok && r.hud_clear_x === 120 && r.hud_clear_y === 300 && r.hud_clear_w === 260 &&
+        r.hud_clear_h === 100 && /hud_clear = 0\nhud_clear_x = 120\nhud_clear_y = 300\nhud_clear_w = 260\nhud_clear_h = 100\n$/.test(
+            fs.readFileSync(STATE, 'utf8')), JSON.stringify(r));
+    r = await ask({ cmd: 'hud-clear-rect', x: 0, y: 0, w: 10, h: 10 });
+    r2 = await ask({ cmd: 'hud-clear-rect', x: 799, y: 479, w: 800, h: 480 });
+    ok('its ends of range are saved', r.ok && r2.ok && r.hud_clear_w === 10 && r2.hud_clear_x === 799 && r2.hud_clear_h === 480 &&
+        /hud_clear_x = 799\nhud_clear_y = 479\nhud_clear_w = 800\nhud_clear_h = 480\n$/.test(fs.readFileSync(STATE, 'utf8')),
+        JSON.stringify([r, r2]));
+    state = fs.readFileSync(STATE, 'utf8');
+    refused = [];
+    var badRect = [{ x: 800, y: 0, w: 10, h: 10 }, { x: -1, y: 0, w: 10, h: 10 }, { x: 0, y: 480, w: 10, h: 10 },
+        { x: 0, y: 0, w: 9, h: 10 }, { x: 0, y: 0, w: 801, h: 10 }, { x: 0, y: 0, w: 10, h: 481 }, { x: 0, y: 0, w: 10, h: 9 },
+        { x: 10.5, y: 0, w: 10, h: 10 }, { x: '10', y: 0, w: 10, h: 10 }, { x: null, y: 0, w: 10, h: 10 }, { x: 10, y: 10, w: 100 }];
+    for (i = 0; i < badRect.length; i++) refused.push(await ask(Object.assign({ cmd: 'hud-clear-rect' }, badRect[i])));
+    ok('a speed area out of range, not whole numbers or missing one of the four is refused, nothing written',
+        refused.every(function (x) { return !x.ok && /x 0-799, y 0-479, w 10-800, h 10-480/.test(x.reason); }) &&
+            fs.readFileSync(STATE, 'utf8') === state, JSON.stringify(refused));
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
     /* A burst: one write SAVE_MS after the last change, every reply after it. */
     var saves = function () { return out.split('(saved for the next start)').length - 1; };

@@ -52,22 +52,30 @@
  *                                   and answers with the lines and health only
  *                  {"cmd":"cluster","on":0|1}
  *                  {"cmd":"hud","on":0|1}
- *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
+ *                  {"cmd":"hud-size","hud_width_pct":0|20..135}
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
  *                  {"cmd":"hud-keep-shown","on":0|1}
+ *                  {"cmd":"hud-zoom","pct":100..250}
+ *                  {"cmd":"hud-clear","on":0|1}
+ *                  {"cmd":"hud-clear-rect","x":0..799,"y":0..479,"w":10..800,"h":10..480}
  *                                   the map on the cluster on or off, on the HUD on
  *                                   or off, the HUD's size
  *                                   (0: the default box), where it is moved from
- *                                   the centre (HUD pixels) and whether it stays
- *                                   shown over BMW's pop-ups, saved for the render's
- *                                   next start as "cluster", "hud", "hud_width_pct",
- *                                   "hud_offset_x", "hud_offset_y" and
- *                                   "hud_keep_shown" in MAP_STATE
+ *                                   the centre (HUD pixels), whether it stays
+ *                                   shown over BMW's pop-ups, its zoom, whether it
+ *                                   is black behind BMW's speed and where (a
+ *                                   rectangle in the HUD scene's pixels), saved for
+ *                                   the render's next start as "cluster", "hud",
+ *                                   "hud_width_pct", "hud_offset_x", "hud_offset_y",
+ *                                   "hud_keep_shown", "hud_zoom_pct", "hud_clear",
+ *                                   "hud_clear_x", "hud_clear_y", "hud_clear_w" and
+ *                                   "hud_clear_h" in MAP_STATE
  *                                   (the app changes the running render itself).
  *                                   Changes are written together MAP_SAVE_MS
  *                                   after the last one; the reply (cluster-reply,
  *                                   hud-reply, hud-size-reply, hud-pos-reply,
- *                                   hud-keep-shown-reply)
+ *                                   hud-keep-shown-reply, hud-zoom-reply,
+ *                                   hud-clear-reply, hud-clear-rect-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved, reason and the settings in effect.
  *                                   With "profile":"<id>"|null and "own":0|1
@@ -190,7 +198,7 @@ var FIFO = process.env.WOC_FIFO || '/run/waze-on-cluster/alt.h264';
 /* The local UDP sink for udp mode. Must match the render's udp_port
  * (waze-on-cluster.conf); the render listens on 127.0.0.1:UDP_PORT. */
 var UDP_PORT = process.env.WOC_UDP_PORT || '20557';
-var HUD_MAX_PCT = 85;   /* the widest HUD map size: wider is cut off at the HUD's edges */
+var HUD_MAX_PCT = 135;   /* the widest HUD map size, % of the HUD's width: past 100 its sides run off the HUD's */
 var SOCK = process.env.WOC_PATCH_SOCK || '/dev/shm/waze-on-cluster/patch.sock';
 var SOCK_GROUP = process.env.WOC_PATCH_GROUP || 'tm_oap_app';
 var LOGS_SOCK = process.env.WOC_PATCH_LOGS_SOCK || path.join(path.dirname(SOCK), 'patch-logs.sock');
@@ -270,13 +278,22 @@ var LOCAL_CONF = process.env.WOC_LOCAL_CONF || '/var/opt/waze-on-cluster/waze-on
  * configuration. Not in LOCAL_CONF, which waze-on-cluster 0.8 refuses to
  * start with any of MAP_KEYS in. */
 var MAP_STATE = path.join(STATE_DIR, 'map.state.conf');
-var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y', 'hud_keep_shown'];
+var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y', 'hud_keep_shown', 'hud_zoom_pct',
+    'hud_clear', 'hud_clear_x', 'hud_clear_y', 'hud_clear_w', 'hud_clear_h'];
+/* Keys added after the first sets were saved: one missing from a saved set is its default. */
+var LATER_MAP_KEYS = ['hud_keep_shown', 'hud_zoom_pct', 'hud_clear', 'hud_clear_x', 'hud_clear_y', 'hud_clear_w',
+    'hud_clear_h'];
 /* The opt-in settings: the render reads this file (its features_file) over
  * its configuration. Not in LOCAL_CONF, which every release up to 0.10.7
  * refuses to start with any of FEATURE_KEYS in; no release before 0.10.9
  * reads FEATURES. */
 var FEATURES = path.join(STATE_DIR, 'features.conf');
-var FEATURE_KEYS = ['hosted_vpp_scale', 'always_packed'];
+var FEATURE_KEYS = ['hosted_vpp_scale', 'always_packed', 'hud_crop_cx_pm', 'hud_crop_cy_pm'];
+/* An opt-in key's value: 0 or 1; the HUD zoom's centre a whole number 0-1000 (per mille). */
+function featureValid(k, v) {
+    if (k === 'hud_crop_cx_pm' || k === 'hud_crop_cy_pm') return /^\d+$/.test(v) && Number(v) <= 1000;
+    return /^[01]$/.test(v);
+}
 
 /* A key = value file's settings (a key += value line's value as the key's);
  * none when it cannot be read. */
@@ -308,8 +325,10 @@ function rewriteConf(file, set, drop) {
  * range (the commands' below). */
 function mapValueOk(k, v) {
     var n = Number(v);
-    return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= 100)
-        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : n === 0 || n === 1);
+    return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= HUD_MAX_PCT)
+        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : k === 'hud_zoom_pct' ? n >= 100 && n <= 250
+        : k === 'hud_clear_x' ? n >= 0 && n <= 799 : k === 'hud_clear_y' ? n >= 0 && n <= 479
+        : k === 'hud_clear_w' ? n >= 10 && n <= 800 : k === 'hud_clear_h' ? n >= 10 && n <= 480 : n === 0 || n === 1);
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -332,7 +351,7 @@ function moveMapSettings() {
 }
 
 /* Moves any of FEATURE_KEYS found in LOCAL_CONF into FEATURES, a valid
- * value already there kept and one other than 0 or 1 dropped. LOCAL_CONF is
+ * value already there kept and one featureValid refuses dropped. LOCAL_CONF is
  * rewritten first, its other lines kept: cut short between the two writes,
  * the setting is lost but LOCAL_CONF is one every release starts with.
  * True when LOCAL_CONF holds none of FEATURE_KEYS. */
@@ -343,7 +362,7 @@ function moveFeatures() {
     function value(v) { return v.replace(/\s*#.*$/, ''); }
     found.forEach(function (k) {
         var v = value(local[k]);
-        if (!(k in feat && /^[01]$/.test(value(feat[k]))) && /^[01]$/.test(v)) move[k] = v;
+        if (!(k in feat && featureValid(k, value(feat[k]))) && featureValid(k, v)) move[k] = v;
     });
     try {
         rewriteConf(LOCAL_CONF, {}, FEATURE_KEYS);
@@ -443,7 +462,8 @@ function saveLater(settings, withProfiles) {
 var PROFILES_FILE = path.join(STATE_DIR, 'profiles.json');
 var PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 var MAX_OWN = 16;
-var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0 };
+var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, hud_zoom_pct: 100,
+    hud_clear: 0, hud_clear_x: 110, hud_clear_y: 320, hud_clear_w: 250, hud_clear_h: 90 };
 var profiles = null;          /* PROFILES_FILE as read at the start, and changed since */
 var currentProfile;           /* the profile the app last told (null: none; undefined: not told since the start) */
 var restored = false;         /* MAP_STATE written from PROFILES_FILE at the start, not yet told to the app */
@@ -458,13 +478,13 @@ function profilesKept(p) { return profilesInUse(p) || !!p.shared; }
 /* The settings in effect as PROFILES_FILE keeps them. */
 function profileEntry(p) { return p.active ? p.own[p.active] : p.shared; }
 /* Settings as PROFILES_FILE holds them, or null when any key is missing or
- * out of range; hud_keep_shown missing (a set saved before it) is its default. */
+ * out of range; one of LATER_MAP_KEYS missing (a set saved before it) is its default. */
 function profileSettings(o) {
     if (!o || typeof o !== 'object') return null;
     var s = {};
     for (var i = 0; i < MAP_KEYS.length; i++) {
         var k = MAP_KEYS[i];
-        var v = typeof o[k] === 'number' ? String(o[k]) : k === 'hud_keep_shown' && !(k in o) ? String(MAP_DEFAULTS[k]) : null;
+        var v = typeof o[k] === 'number' ? String(o[k]) : LATER_MAP_KEYS.indexOf(k) >= 0 && !(k in o) ? String(MAP_DEFAULTS[k]) : null;
         if (v === null || !mapValueOk(k, v)) return null;
         s[k] = Number(v);
     }
@@ -598,7 +618,7 @@ function profileCmd(msg, sock) {
  * null. A write without "profile" (an app before it, or one while no
  * driver has own settings) is saved only while no driver has own settings:
  * the shared settings are then the only ones. */
-var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown'];
+var MAP_CMDS = ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown', 'hud-zoom', 'hud-clear', 'hud-clear-rect'];
 function ownSettings() { return !!profiles && profilesInUse(profiles); }
 function mapWriteRefusal(msg) {
     if (!('profile' in msg)) return ownSettings() ? 'drivers have their own map settings: update Maps on cluster' : null;
@@ -2601,11 +2621,11 @@ function handle(line, sock) {
     }
     if (msg.cmd === 'hud-size') {
         var pct = msg.hud_width_pct;
-        if (!(pct === 0 || (typeof pct === 'number' && pct >= 20 && pct <= 100 && pct === Math.floor(pct)))) {
-            reply(sock, { ev: 'hud-size-reply', ok: false, reason: 'HUD width must be 0 or 20-100 %' });
+        if (!(pct === 0 || (typeof pct === 'number' && pct >= 20 && pct <= HUD_MAX_PCT && pct === Math.floor(pct)))) {
+            reply(sock, { ev: 'hud-size-reply', ok: false, reason: 'HUD width must be 0 or 20-' + HUD_MAX_PCT + ' %' });
             return;
         }
-        saveMapSettings(sock, 'hud-size-reply', { hud_width_pct: Math.min(pct, HUD_MAX_PCT) }, 'the HUD map size');
+        saveMapSettings(sock, 'hud-size-reply', { hud_width_pct: pct }, 'the HUD map size');
         return;
     }
     if (msg.cmd === 'hud-pos') {
@@ -2619,6 +2639,33 @@ function handle(line, sock) {
     if (msg.cmd === 'hud-keep-shown') {
         if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'hud-keep-shown-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
         saveMapSettings(sock, 'hud-keep-shown-reply', { hud_keep_shown: msg.on }, 'the HUD map over pop-ups');
+        return;
+    }
+    if (msg.cmd === 'hud-zoom') {
+        var zoom = msg.pct;
+        if (!(typeof zoom === 'number' && zoom === Math.floor(zoom) && zoom >= 100 && zoom <= 250)) {
+            reply(sock, { ev: 'hud-zoom-reply', ok: false, reason: 'the HUD zoom must be a whole number from 100 to 250 %' });
+            return;
+        }
+        saveMapSettings(sock, 'hud-zoom-reply', { hud_zoom_pct: zoom }, 'the HUD map zoom');
+        return;
+    }
+    if (msg.cmd === 'hud-clear') {
+        if (msg.on !== 0 && msg.on !== 1) {
+            reply(sock, { ev: 'hud-clear-reply', ok: false, reason: 'on must be 0 or 1' });
+            return;
+        }
+        saveMapSettings(sock, 'hud-clear-reply', { hud_clear: msg.on }, 'the HUD map hidden behind the speed');
+        return;
+    }
+    if (msg.cmd === 'hud-clear-rect') {
+        var rect = { hud_clear_x: msg.x, hud_clear_y: msg.y, hud_clear_w: msg.w, hud_clear_h: msg.h };
+        if (!Object.keys(rect).every(function (k) { return typeof rect[k] === 'number' && mapValueOk(k, String(rect[k])); })) {
+            reply(sock, { ev: 'hud-clear-rect-reply', ok: false,
+                reason: 'the speed area must be whole numbers: x 0-799, y 0-479, w 10-800, h 10-480 (HUD pixels)' });
+            return;
+        }
+        saveMapSettings(sock, 'hud-clear-rect-reply', rect, 'the HUD speed area');
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

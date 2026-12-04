@@ -93,9 +93,13 @@
 
 namespace woc {
 
-/* The HUD map's widest size, % of the HUD's width: wider is cut off at its
- * edges. A larger hud_width_pct is held to it. */
-const unsigned kHudMaxPct = 85;
+/* The HUD map's widest size, % of the HUD's width. Above 100 % the map is
+ * wider than the HUD: its box is the scene's width, its height the
+ * picture's shape at that width, and its sides are cut (hud_window); at
+ * 135 % it fills the scene's height, scaled nearly 1:1. A larger
+ * hud_width_pct is held to it. Without the head unit's scaler
+ * (FeedConfig::scale_down), and hosted, it is held to kHudWholePct. */
+const unsigned kHudMaxPct = 135, kHudWholePct = 100;
 
 struct FeedConfig {
     std::string socket = "/dev/shm/cluster-render/render.sock";
@@ -104,15 +108,20 @@ struct FeedConfig {
     MapRect rect;             /* where in the target; unset: the map area */
     bool guide_hold = true;   /* the layer's guide_hold: BMW's turn box hidden while the map shows */
     /* On the HUD: the map's width in percent of the HUD's (its height follows
-     * the picture's shape, at most the HUD's), centred. 0: the kit's fitted
-     * box (about 57 %). */
+     * the picture's shape, at most the HUD's), centred; above 100 % its
+     * sides cut (kHudMaxPct). 0: the kit's fitted box (about 57 %). */
     unsigned hud_width_pct = 0;
     /* On the HUD: the map moved from its centred place, in the HUD scene's
-     * pixels (+x right, +y down), held inside the HUD's scene. */
+     * pixels (+x right, +y down), held inside the HUD's scene. Above 100 %
+     * x pans the map inside its box instead, held inside the picture. */
     int hud_offset_x = 0, hud_offset_y = 0;
     /* On the HUD: kept shown over the stock HMI's pop-ups (the layer's
      * yield 0); else it gives way to them (cluster-render's hud_yield_slots). */
     bool hud_keep_shown = false;
+    /* On the HUD: the zoom, 100-250 % (hud_crop.h), centred on a point in
+     * per mille of the picture; used at most at the box's cap. */
+    unsigned hud_zoom_pct = 100;
+    unsigned hud_crop_cx_pm = 500, hud_crop_cy_pm = 500;
     /* A target shown smaller than the decoded frame (the HUD) gets the frame
      * scaled on the head unit to the size it is shown at (atlas_scale.h), on
      * a worker thread, at most video.fps a second, rounded to these level
@@ -123,6 +132,13 @@ struct FeedConfig {
     bool hud_round_corners = true;
     /* the HUD map's dark background made black (see-through on a HUD) */
     bool hud_black_background = true;
+    /* The speed patch: on the HUD the map black inside this rectangle of the
+     * HUD's scene (x, y from its top left, w x h), feathered at its edges,
+     * so BMW's speed readout there stays clear; fixed to the scene, not to
+     * the map, and held inside it (MapFeed::hud_clear_at). Off by default;
+     * the rectangle's defaults are a G30 LCI's speed and speed-limit sign. */
+    bool hud_clear = false;
+    unsigned hud_clear_x = 110, hud_clear_y = 320, hud_clear_w = 250, hud_clear_h = 90;
     /* hosted_vpp_scale: hosted, the host's part is made by the decoder's VPP
      * (MapFeed::part) rather than scaled by the worker */
     bool vpp_scale = false;
@@ -154,6 +170,10 @@ struct FeedStatus {
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
+    unsigned hud_zoom_pct = 100;   /* the HUD map's zoom setting */
+    unsigned hud_zoom_used = 100;  /* and the zoom its box takes (hud_zoom_cap) */
+    bool hud_clear = false;           /* the HUD map's speed patch, in the HUD scene's pixels, held inside it */
+    unsigned hud_clear_x = 110, hud_clear_y = 320, hud_clear_w = 250, hud_clear_h = 90;
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -199,15 +219,30 @@ public:
      * map on the HUD. */
     void set_hud_width(unsigned pct);
     /* The HUD map moved (FeedConfig::hud_offset_x/y), at once: the layer
-     * only changes place, no new texture. Held inside the HUD: the offset
-     * the map is at (hud_offset_x/y, the status's) then is as far as it
-     * goes, and the one asked for is kept for the next size. */
+     * only changes place, no new texture (above 100 % the part of the
+     * picture it shows moves instead, and the speed patch with the map's
+     * place, both scaled again from the newest picture). Held inside the
+     * HUD: the offset the map is at (hud_offset_x/y, the status's) then is
+     * as far as it goes, and the one asked for is kept for the next size. */
     void set_hud_offset(int dx, int dy);
     int hud_offset_x() const { return placed_x_; }
     int hud_offset_y() const { return placed_y_; }
     /* The HUD map kept shown over the stock HMI's pop-ups or not
      * (FeedConfig::hud_keep_shown), at once. */
     void set_hud_keep_shown(bool keep);
+    /* The HUD map's zoom (FeedConfig::hud_zoom_pct), at once: a new layer
+     * for the new part of the picture. */
+    void set_hud_zoom(unsigned pct);
+    unsigned hud_zoom_used() const { return zoom_used_; }
+    /* The HUD map's speed patch (FeedConfig::hud_clear*), at once: the same
+     * layer, the newest picture scaled again. */
+    void set_hud_clear(bool on, unsigned x, unsigned y, unsigned w, unsigned h);
+    /* The speed patch's rectangle where it is: FeedConfig::hud_clear_x, _y,
+     * _w and _h held inside the HUD's scene the layer was last made for (no
+     * larger than it, moved in from its right and bottom edges), so one set
+     * for iDrive 7's 800x480 HUD lands on the F Series HUD's 480x240; as set
+     * until a layer is made. */
+    MapRect hud_clear_at() const;
     /* A layer to take frames: made, and not reported disabled by
      * cluster-render. */
     bool takes_frames() const { return layer_ && !disabled(); }
@@ -295,8 +330,16 @@ private:
     /* Before the layer goes: the next layer starts from the newest
      * picture. */
     void keep_newest();
-    /* On the HUD also notes the offset it places the map at. */
+    /* On the HUD also notes the offset it places the map at, and the map's
+     * width (virt_w_). */
     crk::QuadRect quad(uint32_t tw, uint32_t th) const;
+    /* On the HUD with the scaler: the frame's shape (shape_, zoom_used_)
+     * for the box q on a tw x th scene, and q made the place of the scaled
+     * picture. Above 100 % also notes the pan it shows (placed_x_). */
+    void hud_shape(crk::QuadRect *q, uint32_t tw, uint32_t th);
+    /* The HUD's layer's place and shape again after a move or a patch: the
+     * same layer, the newest picture scaled again when its shape changed. */
+    void restyle();
     void count_second(int64_t now_ms);
     /* The layer is visible or about to be, on a connection. */
     bool sending() const;
@@ -329,6 +372,7 @@ private:
     uint32_t layer_ = 0;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
     bool show_due_ = false;   /* visible once the frame waiting has gone */
+    unsigned zoom_used_ = 100;   /* the HUD's zoom at its box's cap (make_layer) */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */
     std::vector<uint8_t> held_;
@@ -343,6 +387,8 @@ private:
     std::string target_state_, holder_;
     /* the HUD map's offset as quad() last placed it; as asked until then */
     mutable int placed_x_ = 0, placed_y_ = 0;
+    /* the HUD map's width as quad() last made it: wider than its box above 100 % */
+    mutable uint32_t virt_w_ = 0;
     unsigned cap_kb_ = 0, max_kb_ = 0;
     std::string budget_reason_, refused_, report_;
     bool connected_ = false, status_asked_ = false;

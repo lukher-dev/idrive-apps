@@ -34,7 +34,10 @@
  * greyed; Keep HUD map over BMW's pop-ups, a checkbox under HUD map,
  * unticked by default, each press one command to the render and one save,
  * ticked as the render reports, greyed with the size slider and for a render
- * without the setting; Own settings for this driver, a checkbox under Show on, greyed
+ * without the setting; Hide map behind BMW's speed, a checkbox on the
+ * Speed area page, unticked by default, with the Speed area row and its
+ * move and size buttons, each press one command to the render and one save,
+ * the buttons greyed while it is unticked; Own settings for this driver, a checkbox under Show on, greyed
  * while no driver profile is detected, ticked for a profile with its own
  * map settings, a switch of profile moving the render to that profile's
  * (or the shared) settings, unticked the shared ones back; no label greyed (the HMI's labels have no setEnabled, its
@@ -43,7 +46,14 @@
  * render's current state; a pending patch, from the daemon and, before the
  * daemon runs, from its marker; a failed restart on the restart's own line,
  * CarPlay's line unchanged; the restart press restarts once, a greyed
- * button pressed sends nothing. The Logs
+ * button pressed sends nothing. The settings pages, HUD map settings, Speed
+ * area and Android Auto map: children of the main page, each opened by its
+ * button, with its title and rows; moving there and back keeps the app shown
+ * and its sockets open, whichever page the HMI shows first; each shown,
+ * opened or back in focus after a driver change, loads the stored settings
+ * of the driver profile in effect, the HUD rows showing nothing and greyed
+ * until then; the zoom and the speed area written for the driver profile
+ * and settings the page showed. The Logs
  * page: Start capture and the Capture row on it; Logs opens it (a child of the
  * main page), moving there keeps the app shown and its sockets open, it
  * holds the logs socket while shown; Save logs saves once and lists the
@@ -286,17 +296,41 @@ async function main() {
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
-        'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
-        'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
+        'wocHeadHud HUD', 'wocHud HUD map: —', "wocHudKeep Keep HUD map over BMW's pop-ups",
+        'wocHudMapPage HUD map settings', 'wocSpeedPage Speed area',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
-        'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch',
-        'wocAaZoom Zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in', "wocAaCard Hide phone's turn card",
+        'wocHeadAa Android Auto', 'wocAaStatus Status: Connecting…', 'wocAaEnable Patch', 'wocAaDisable Remove patch', 'wocAaPage Android Auto map',
         'wocRestart Restart head unit', 'wocRestartStatus '],
         'the main page: four sections, in order');
+    /* the settings pages: children of the main page, each opened by a button on it */
+    const SETTINGS = { 3: ['ST_OnlineApps_WazeClusterHudMap', 'SID_WOC_HUD_MAP', ['wocHudSize Map size: \u2014', 'wocHudZoom Map zoom: \u2014',
+        'wocHudPos Map position: \u2014', 'wocHudLeft Move map left', 'wocHudRight Move map right', 'wocHudUp Move map up',
+        'wocHudDown Move map down', 'wocHudCentre Centre map']],
+    4: ['ST_OnlineApps_WazeClusterSpeed', 'SID_WOC_SPEED', ["wocHudClear Hide map behind BMW's speed", 'wocHudClearRect Speed area: \u2014',
+        'wocHudClearLeft Move speed area left', 'wocHudClearRight Move speed area right', 'wocHudClearUp Move speed area up',
+        'wocHudClearDown Move speed area down', 'wocHudClearWider Speed area wider', 'wocHudClearNarrower Speed area narrower',
+        'wocHudClearTaller Speed area taller', 'wocHudClearShorter Speed area shorter']],
+    5: ['ST_OnlineApps_WazeClusterAa', 'SID_WOC_AA', ['wocAaZoom Cluster map zoom: —', 'wocAaZoomOut Zoom out', 'wocAaZoomIn Zoom in',
+        "wocAaCard Hide phone's turn card"]] };
+    Object.keys(SETTINGS).forEach((cid) => {
+        const [state, sid, rows] = SETTINGS[cid];
+        const page = UI.containers[cid];
+        assert.strictEqual(page.name, state);
+        assert.deepStrictEqual(page.properties.ParentState, { value: 1, type: 'UInt' }, `${state}: a child of the main page`);
+        assert(new RegExp(`<container id="${cid}" type="state" widget="LT_State_Wide">\\s*<property id="9" value="1"/>`).test(XML), `${state}: its parent in application.xml`);
+        assert.deepStrictEqual(xmlIds(cid).map(([id, type]) => `${id} ${type}`).sort(),
+            Object.entries(page.components).map(([id, d]) => `${id} ${d.type}`).sort(), `application.xml and uiDescription agree on ${state}`);
+        const [titleId, ...list] = xmlIds(cid).map(([id]) => id);
+        assert.deepStrictEqual(page.components[titleId].rows[0].Text, { value: sid, type: 'StringId' }, `${state}: its title`);
+        assert.deepStrictEqual(list.map((id) => `${page.components[id].name} ${shipped(page.components[id])}`), rows, `${state}: its rows, in order`);
+        assert(list.every((id) => page.components[id].properties.Visible.value === 1), `${state}: every row shown`);
+    });
+    console.log('ok   the settings pages: HUD map settings, Speed area and Android Auto map, each a child of the main page with its title and rows');
     assert.deepStrictEqual(xmlIds('1').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the main page');
     const widgets = {};
-    xmlIds('1').forEach(([id, , widget]) => { widgets[components[id].name] = widget; });
+    ['1', '3', '4', '5'].forEach((cid) => xmlIds(cid).forEach(([id, , widget]) => { widgets[UI.containers[cid].components[id].name] = widget; }));
+    const allComponents = Object.assign({}, ...['1', '3', '4', '5'].map((cid) => UI.containers[cid].components));
     assert.deepStrictEqual(['wocHeadGeneral', 'wocHeadHud', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(4).fill('LT_Label_Header_1Row'),
         'the section headers are header rows');
     /* application.xml's property 3: 0 a row the controller passes over, 3 one it stops on */
@@ -307,13 +341,17 @@ async function main() {
         .find((id) => components[id].name === n)].properties.Focusable.value]), Array(4).fill(['0', 0]), 'the section headers take no focus');
     assert.strictEqual(main.find(([, , name]) => focus[name] === '3')[2], 'wocShowOn', 'the first row the controller stops on: Show on');
     assert(!main.some(([, , name]) => /^wocRow|^wocSetup|^wocCapture/.test(name)), 'no log rows, setup line or capture on the main page');
-    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep'].map((n) => widgets[n]), Array(4).fill('LT_CheckBox_1Row'),
-        'the on/off settings are checkboxes');
+    assert.deepStrictEqual(['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocHudClear'].map((n) => widgets[n]),
+        Array(5).fill('LT_CheckBox_1Row'), 'the on/off settings are checkboxes');
+    assert.strictEqual(widgets.wocHudZoom, 'LT_Slider_LeftJustified_Fill_Steps', 'the HUD map\'s zoom a slider like the size');
+    assert.deepStrictEqual(['wocHudMapPage', 'wocSpeedPage', 'wocAaPage', 'wocLogs'].map((n) => widgets[n]), Array(4).fill('LT_Button_1Row'),
+        'each page opened by a button');
     assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
-    assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
+    assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => allComponents['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
+    assert.strictEqual(HUD_SIZE_STEPS, 21, 'the size: 30 to 135 %');
     /* every info row reads "Name: Value" */
     assert(main.filter(([, type, name]) => type === 'label' && !/^wocHead|^(wocProfileStatus|wocRestartStatus|wocWifi|wocWifiHint)$/.test(name))
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
@@ -357,9 +395,10 @@ async function main() {
         await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
-        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
-            'wocRestart'],
+        assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaPage', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable',
+            'wocEnable', 'wocGuide', 'wocHudCentre', 'wocHudClear', 'wocHudClearDown', 'wocHudClearLeft', 'wocHudClearNarrower', 'wocHudClearRight',
+            'wocHudClearShorter', 'wocHudClearTaller', 'wocHudClearUp', 'wocHudClearWider', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudMapPage',
+            'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile', 'wocRestart', 'wocSpeedPage'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -383,7 +422,7 @@ async function main() {
         /* Android Auto next to CarPlay: its line, Patch, then Remove patch, the zoom and the card. */
         const aaRow = () => ['wocAaEnable', 'wocAaDisable', 'wocAaZoomOut', 'wocAaZoomIn', 'wocAaCard'].map((n) => byName[n].enabled);
         await until('Android Auto off, Patch enabled', () => byName.wocAaStatus.text === 'Status: Not patched' &&
-            JSON.stringify(aaRow()) === JSON.stringify([true, false, false, false, false]) && byName.wocAaZoom.text === 'Zoom: —' &&
+            JSON.stringify(aaRow()) === JSON.stringify([true, false, false, false, false]) && byName.wocAaZoom.text === 'Cluster map zoom: —' &&
             byName.wocAaCard.text === "Hide phone's turn card" && byName.wocAaCard.selected === false);
         byName.wocAaEnable.emit('action');
         await until('Android Auto armed, waiting for the restart; Zoom and the card offered meanwhile', () =>
@@ -394,7 +433,7 @@ async function main() {
             JSON.stringify(aaRow()) === JSON.stringify([false, true, true, true, true]));
         byName.wocAaZoomOut.emit('action');
         await until('zoomed out, waiting for the restart', () => patch.received.some((m) => m.cmd === 'aa-density' && m.value === 170) &&
-            byName.wocAaZoom.text === 'Zoom: 170 dpi (after restart)' && byName.wocAaStatus.text === 'Status: Patched after restart');
+            byName.wocAaZoom.text === 'Cluster map zoom: 170 dpi (after restart)' && byName.wocAaStatus.text === 'Status: Patched after restart');
         assert(status.text !== '' && !/Android Auto/.test(status.text), 'CarPlay\'s line is its own');
         await until('the card shown, offered while the Zoom waits', () => byName.wocAaCard.enabled === true && byName.wocAaCard.selected === false);
         const card = byName.wocAaCard;
@@ -407,7 +446,7 @@ async function main() {
         assert(card.ticks.every((t) => t === true), `ticked from the press on, never unticked meanwhile: ${JSON.stringify(card.ticks)}`);
         patch.aa = Object.assign({}, patch.aa, { state: 'unknown', pending: 'apply', aapd: 'deferred', dpi: 160, density: 160, runDpi: 180, runCard: 'shown' });
         patch.announce('patched', 'high', null);
-        await until('waiting for a restart', () => byName.wocAaZoom.text === 'Zoom: 160 dpi (after restart)' &&
+        await until('waiting for a restart', () => byName.wocAaZoom.text === 'Cluster map zoom: 160 dpi (after restart)' &&
             byName.wocAaCard.text === "Hide phone's turn card (after restart)" && byName.wocAaCard.selected === true &&
             byName.wocAaStatus.text === 'Status: Patched after restart' && byName.wocRestart.visible === true);
         patch.aa = { state: 'original', density: 160, densities: [150, 400, 10], conflict: 'not supported on this cluster (KI_KOMBI_VARIANT 4; the map is made for KI_KOMBI_VARIANT 7)' };
@@ -448,7 +487,10 @@ async function main() {
         /* ---- where the map shows, and the HUD ---- */
         const showOn = byName.wocShowOn;
         const size = byName.wocHudSize;
-        const hudRows = () => ['wocHudKeep', 'wocHudSize', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocHudDown'].map((n) => byName[n].enabled);
+        const hudRows = () => ['wocHudKeep', 'wocHudSize', 'wocHudZoom', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocHudDown', 'wocHudClear']
+            .map((n) => byName[n].enabled);
+        const clearMoves = ['wocHudClearLeft', 'wocHudClearRight', 'wocHudClearUp', 'wocHudClearDown', 'wocHudClearWider', 'wocHudClearNarrower',
+            'wocHudClearTaller', 'wocHudClearShorter'];
         const own = byName.wocProfile;
         const sync = OnlineApp.instance._profiles;
         const mapWrites = () => patch.received.filter((m) => ['cluster', 'hud', 'hud-size', 'hud-pos', 'hud-keep-shown'].includes(m.cmd));
@@ -498,8 +540,8 @@ async function main() {
             'the line says the profile cannot be read; a pick sends and saves nothing');
 
         await until('the cluster, the HUD off', () => showOn.shown() === 'Show on: Cluster' && showOn.enabled === true &&
-            byName.wocHud.text === 'HUD map: Off' && size.text === 'Size: Standard' && size.cells['0:Value'] === 5 &&
-            byName.wocHudPos.text === 'Position: Centre');
+            byName.wocHud.text === 'HUD map: Off' && size.text === 'Map size: Standard' && size.cells['0:Value'] === 5 &&
+            byName.wocHudPos.text === 'Map position: Centre');
         assert(hudRows().every((e) => e === false) && byName.wocHudCentre.enabled === false, 'the size and position greyed while off');
         render.received.length = 0;
         size.turn(1);
@@ -514,13 +556,26 @@ async function main() {
         assert.deepStrictEqual(render.received, [{ cmd: 'hud', on: '1' }, { cmd: 'cluster', on: '0' }], 'the HUD on, then the cluster off');
         await until('saved', () => patch.map.hud === 1 && patch.map.cluster === 0);
         size.turn(1);
-        await until('larger', () => size.text === 'Size: 60 %' && render.hudWidth === 60 && size.cells['0:Value'] === 6);
+        await until('larger', () => size.text === 'Map size: 60 %' && render.hudWidth === 60 && size.cells['0:Value'] === 6);
         await until('saved', () => patch.received.some((m) => m.cmd === 'hud-size' && m.hud_width_pct === 60));
         size.turn(-1);
         size.turn(-1);
-        await until('smaller', () => size.text === 'Size: 50 %' && render.hudWidth === 50);
+        await until('smaller', () => size.text === 'Map size: 50 %' && render.hudWidth === 50);
+        for (let step = 5; step <= HUD_SIZE_STEPS; step++) {
+            size.turn(1);
+            await until('a step larger', () => size.cells['0:Value'] === step);
+        }
+        await until('the widest, past the HUD\'s sides', () => size.text === 'Map size: 135 %' && render.hudWidth === 135);
+        await until('saved', () => patch.received.some((m) => m.cmd === 'hud-size' && m.hud_width_pct === 135));
+        size.turn(1);
+        assert.strictEqual(size.cells['0:Value'], HUD_SIZE_STEPS, 'no further');
+        for (let step = HUD_SIZE_STEPS - 1; step >= 4; step--) {
+            size.turn(-1);
+            await until('a step smaller', () => size.cells['0:Value'] === step);
+        }
+        await until('back to 50 %', () => size.text === 'Map size: 50 %' && render.hudWidth === 50);
         byName.wocHudLeft.emit('action');
-        await until('moved', () => byName.wocHudPos.text === 'Position: 10 px left' && byName.wocHudCentre.enabled === true);
+        await until('moved', () => byName.wocHudPos.text === 'Map position: 10 px left' && byName.wocHudCentre.enabled === true);
         /* the HUD map over BMW's pop-ups: gives way by default; a press keeps it shown, the render's answer ticks it, patchd saves it */
         const keep = byName.wocHudKeep;
         await until('the move at the render', () => render.hudX === -10);
@@ -545,6 +600,58 @@ async function main() {
         render.hudKeep = 0;
         render.announce(render.state, render.reason);
         await until('enabled again', () => keep.enabled === true);
+        /* the HUD map's zoom: a slider saved like the size, the text the zoom the render uses */
+        const zoom = byName.wocHudZoom;
+        assert(zoom.text === 'Map zoom: 100 %' && zoom.cells['0:Value'] === 0, 'the zoom 100 % by default');
+        render.received.length = 0;
+        zoom.turn(1);
+        await until('zoomed', () => render.hudZoom === 110 && zoom.text === 'Map zoom: 110 %' && zoom.cells['0:Value'] === 1);
+        assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_zoom_pct: '110' }], 'one command to the render');
+        await until('the zoom saved', () => patch.received.some((m) => m.cmd === 'hud-zoom' && m.pct === 110) && patch.map.hud_zoom_pct === 110);
+        assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'hud-zoom').slice(-1), [{ cmd: 'hud-zoom', pct: 110, profile: GUEST, own: 0 }],
+            'the zoom written for the driver profile and the settings the page showed');
+        render.hudZoomCap = 105;
+        render.announce(render.state, render.reason);
+        await until('the zoom the box takes shown, the slider where it was asked', () => zoom.text === 'Map zoom: 105 %' &&
+            zoom.cells['0:Value'] === 1);
+        render.hudZoomCap = 240;
+        console.log('ok   the HUD map\'s zoom: a slider sent to the render and saved like the size, its text the zoom in use');
+        /* Hide map behind BMW's speed: a checkbox, the speed area's buttons greyed while it is unticked */
+        const clear = byName.wocHudClear, clearRect = byName.wocHudClearRect;
+        assert(clear.enabled === true && clear.selected === false && clear.text === "Hide map behind BMW's speed", 'off by default');
+        assert.strictEqual(clearRect.text, 'Speed area: 250x90 at 110,320');
+        assert(clearMoves.every((n) => byName[n].enabled === false), 'its place and size greyed while off');
+        render.received.length = 0;
+        byName.wocHudClearLeft.emit('action');
+        await sleep(100);
+        assert.deepStrictEqual(render.received, [], 'greyed while off: nothing sent');
+        clear.press();
+        await until('on: its place and size enabled', () => render.hudClear === 1 && clear.selected === true && patch.map.hud_clear === 1 &&
+            clearMoves.every((n) => byName[n].enabled === true));
+        assert.deepStrictEqual(clearMoves.map((n) => byName[n].text), ['Move speed area left', 'Move speed area right', 'Move speed area up',
+            'Move speed area down', 'Speed area wider', 'Speed area narrower', 'Speed area taller', 'Speed area shorter']);
+        render.received.length = 0;
+        byName.wocHudClearRight.emit('action');
+        await until('moved', () => clearRect.text === 'Speed area: 250x90 at 120,320' && render.hudClearRect[0] === 120);
+        byName.wocHudClearWider.emit('action');
+        await until('wider', () => clearRect.text === 'Speed area: 260x90 at 120,320' && patch.map.hud_clear_w === 260);
+        assert.deepStrictEqual(patch.received.filter((m) => /^hud-clear/.test(m.cmd)).slice(-3), [{ cmd: 'hud-clear', on: 1, profile: GUEST, own: 0 },
+            { cmd: 'hud-clear-rect', x: 120, y: 320, w: 250, h: 90, profile: GUEST, own: 0 },
+            { cmd: 'hud-clear-rect', x: 120, y: 320, w: 260, h: 90, profile: GUEST, own: 0 }],
+            'the speed area written for the driver profile and the settings the page showed');
+        assert.deepStrictEqual(render.received, [{ cmd: 'hud', hud_clear_x: '120', hud_clear_y: '320', hud_clear_w: '250', hud_clear_h: '90' },
+            { cmd: 'hud', hud_clear_x: '120', hud_clear_y: '320', hud_clear_w: '260', hud_clear_h: '90' }], 'one command to the render a press');
+        await sleep(450);   /* Move speed area left was pressed above: past PRESS_DEDUPE_MS */
+        byName.wocHudClearLeft.emit('action');
+        await until('moved back', () => clearRect.text === 'Speed area: 260x90 at 110,320' && render.hudClearRect[0] === 110);
+        byName.wocHudClearNarrower.emit('action');
+        await until('back to 250x90 at 110,320, saved', () => clearRect.text === 'Speed area: 250x90 at 110,320' &&
+            render.hudClearRect.join() === '110,320,250,90' && patch.map.hud_clear_x === 110 && patch.map.hud_clear_w === 250);
+        await sleep(450);
+        clear.press();
+        await until('off again: its place and size greyed', () => render.hudClear === 0 && clear.selected === false && patch.map.hud_clear === 0 &&
+            clear.enabled === true && clearMoves.every((n) => byName[n].enabled === false));
+        console.log('ok   Hide map behind BMW\'s speed: a checkbox, the speed area moved and sized 10 px a press, greyed while unticked');
         await sleep(450);
         showOn.pick(2);
         await until('both', () => render.cluster === 1 && showOn.shown() === 'Show on: Cluster and HUD (experimental)' &&
@@ -775,16 +882,125 @@ async function main() {
          * button was greyed and enabled in place. */
         assert.deepStrictEqual([...shownOrHidden].sort(), ['wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocWifi', 'wocWifiHint'],
             'only the driver profile\'s line, CarPlay Wi-Fi, its line and the restart\'s rows are shown and hidden');
-        Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus)/.test(d.name) && d.type !== 'title')
+        Object.values(allComponents).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoomOut', 'wocAaZoomIn', 'wocAaCard', 'wocGuide', 'wocShowOn', 'wocProfile', 'wocHudSize',
-            'wocHudLeft', 'wocHudCentre', 'wocHudKeep']
+            'wocHudLeft', 'wocHudCentre', 'wocHudKeep', 'wocHudZoom', 'wocHudClear', 'wocHudClearLeft', 'wocHudClearShorter']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
+        ['wocStatus', 'wocAaStatus', 'wocAaZoom', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudZoom', 'wocHudPos', 'wocHudClearRect', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   no row came or went but CarPlay Wi-Fi, its line and the restart\'s; the buttons were greyed and enabled in place; ' +
             'info rows as Name: Value');
+
+        /* ---- the settings pages ---- */
+        {
+            const home = byName.ST_OnlineApps_WazeCluster;
+            for (const [button, state] of [['wocHudMapPage', 'ST_OnlineApps_WazeClusterHudMap'], ['wocSpeedPage', 'ST_OnlineApps_WazeClusterSpeed'],
+                ['wocAaPage', 'ST_OnlineApps_WazeClusterAa']]) {
+                assert.strictEqual(byName[button].enabled === false, false, `${button} never greyed`);
+                byName[button].emit('action');
+                await until(`${state} opened`, () => rhmi.opened.indexOf(state) >= 0);
+                const inactiveBefore = inactiveReports;
+                /* the HMI may show the new page before it hides the main page */
+                byName[state].emit('visible', { visible: true });
+                home.emit('visible', { visible: false });
+                await sleep(900);
+                assert.strictEqual(inactiveReports, inactiveBefore, `moving to ${state} keeps the app shown`);
+                assert.strictEqual(patch._clients.size, 1, `and its sockets open on ${state}`);
+                byName[state].emit('visible', { visible: false });
+                await sleep(100);
+                home.emit('visible', { visible: true });
+                await sleep(900);
+                assert.strictEqual(inactiveReports, inactiveBefore, `back from ${state}: still shown`);
+            }
+            assert.deepStrictEqual(['wocHudMapPage', 'wocSpeedPage', 'wocAaPage'].map((n) => byName[n].text),
+                ['HUD map settings', 'Speed area', 'Android Auto map']);
+            /* leaving the app from a settings page hides it once the page goes */
+            byName.wocHudMapPage.emit('action');
+            home.emit('visible', { visible: false });
+            byName.ST_OnlineApps_WazeClusterHudMap.emit('visible', { visible: true });
+            await sleep(100);
+            const inactiveBefore = inactiveReports;
+            byName.ST_OnlineApps_WazeClusterHudMap.emit('visible', { visible: false });
+            await until('hidden after the settings page goes', () => inactiveReports === inactiveBefore + 1);
+            home.emit('visible', { visible: true });
+            await until('shown again', () => patch._clients.size === 1);
+            console.log('ok   HUD map settings, Speed area and Android Auto map open their pages; moving there and back keeps the app shown ' +
+                'and its sockets open; leaving from one hides it');
+        }
+
+        /* ---- a settings page shows the stored settings of the driver profile in effect, as the main page does: each
+         * time it shows (opened from the main page, back in focus) it loads them, its HUD rows showing nothing and
+         * greyed until then ---- */
+        {
+            const home = byName.ST_OnlineApps_WazeCluster;
+            const hudPage = byName.ST_OnlineApps_WazeClusterHudMap, speedPage = byName.ST_OnlineApps_WazeClusterSpeed;
+            const aaPage = byName.ST_OnlineApps_WazeClusterAa;
+            const zoom = byName.wocHudZoom, clear = byName.wocHudClear, clearRect = byName.wocHudClearRect, pos = byName.wocHudPos;
+            const control = OnlineApp.instance._control;
+            const A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000000000002';
+            /* B keeps its own: the HUD alone at 135 %, zoomed to 160 %, hidden behind the speed in 240x80 at 100,300 */
+            patch.own[B] = { cluster: 0, hud: 1, hud_width_pct: 135, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0, hud_zoom_pct: 160,
+                hud_clear: 1, hud_clear_x: 100, hud_clear_y: 300, hud_clear_w: 240, hud_clear_h: 80 };
+            patch._broadcast(patch._status());
+            await until('A settled, own settings said', () => sync.profile === A && sync.settled() && control.ownSettings === true &&
+                clearRect.text === 'Speed area: 250x90 at 110,320');
+            sync._pollMs = 600000;
+            await until('no read on its way', () => !sync._polling);
+            clearTimeout(sync._timer);
+            const loadingRows = () => [size.text, zoom.text, pos.text, clearRect.text, zoom.enabled, clear.enabled, clear.selected];
+            const NOTHING = ['Map size: \u2014', 'Map zoom: \u2014', 'Map position: \u2014', 'Speed area: \u2014', false, false, false];
+            /* opened from the main page: the Speed area page loads */
+            patch.profileDelayMs = 300;
+            let asked = patch.count('profile');
+            byName.wocSpeedPage.emit('action');
+            speedPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the Speed area page loads', () => sync.loading() && patch.count('profile') > asked);
+            await sleep(50);
+            assert.deepStrictEqual(loadingRows(), NOTHING, 'loading: the HUD rows show nothing, greyed');
+            await until('loaded: A\'s settings', () => !sync.loading() && clearRect.text === 'Speed area: 250x90 at 110,320');
+            /* left from the HUD map settings page, the driver changed in the background, back in focus there */
+            speedPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            await until('the main page loaded', () => !sync.loading());
+            byName.wocHudMapPage.emit('action');
+            hudPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the HUD map settings page loaded', () => !sync.loading() && sync.settled());
+            const inactiveBefore = inactiveReports;
+            hudPage.emit('visible', { visible: false });
+            await until('hidden', () => inactiveReports === inactiveBefore + 1 && patch._clients.size === 0);
+            sessionUser = B;
+            const t0 = Date.now();
+            hudPage.emit('visible', { visible: true });
+            await until('loading', () => sync.loading());
+            await sleep(50);
+            assert.deepStrictEqual(loadingRows(), NOTHING, 'loading: the HUD rows show nothing, greyed');
+            await until('B\'s stored settings on the render and the page', () => sync.profile === B && !sync.loading() && render.hudZoom === 160 &&
+                render.hudWidth === 135 && render.hudClear === 1 && size.text === 'Map size: 135 %' && zoom.text === 'Map zoom: 160 %' &&
+                zoom.enabled === true && clear.selected === true && clear.enabled === true && clearRect.text === 'Speed area: 240x80 at 100,300');
+            assert(Date.now() - t0 < 1500, `at once, not at a poll: ${Date.now() - t0} ms`);
+            /* the Android Auto map page holds no map setting; it loads too */
+            patch.profileDelayMs = 0;
+            hudPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            await until('the main page loaded', () => !sync.loading());
+            asked = patch.count('profile');
+            byName.wocAaPage.emit('action');
+            aaPage.emit('visible', { visible: true });
+            home.emit('visible', { visible: false });
+            await until('the Android Auto map page loads too', () => patch.count('profile') > asked && !sync.loading());
+            aaPage.emit('visible', { visible: false });
+            home.emit('visible', { visible: true });
+            sessionUser = A;
+            sync._pollMs = 20;
+            sync.load();
+            await until('A again', () => sync.profile === A && !sync.loading());
+            console.log('ok   each settings page loads the stored settings of the driver profile in effect when it shows, opened or back in ' +
+                'focus; its HUD rows show nothing and are greyed until then');
+        }
 
         /* ---- the Logs page ---- */
         const lserver = new FakeLogs(LSOCK);
@@ -874,7 +1090,7 @@ async function main() {
         const deWords = de.words;
         de.words = { Patch: 'Patchen', 'Remove patch': 'Patch entfernen', General: 'Allgemein', 'Save logs': 'Logs speichern',
             'Status: {0}': 'Zustand: {0}', 'Saved logs: {0}': 'Gespeicherte Logs: {0}', "Hide BMW's turn box": 'BMW-Abbiegebox ausblenden',
-            'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move left': 'Nach links' };
+            'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move map left': 'Karte nach links' };
         const before = ['wocStatus', 'wocAaStatus', 'wocMap', 'wocLogsStatus', 'wocHud'].map((n) => byName[n].text);
         displayLanguage('DEUTSCH');
         await until('German', () => byName.wocEnable.text === 'Patchen' && byName.wocAaDisable.text === 'Patch entfernen' &&
@@ -883,13 +1099,13 @@ async function main() {
             byName.wocAaStatus.text === before[1].replace(/^Status:/, 'Zustand:') && byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
             byName.wocHud.text === before[4].replace(/^HUD map:/, 'Karte im HUD:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
             byName.wocShowOn.cells['1:ItemText'] === 'HUD (experimentell)' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
-            byName.wocHudLeft.text === 'Nach links');
+            byName.wocHudLeft.text === 'Karte nach links');
         assert.strictEqual(byName.wocMap.text, before[2], 'a word German lacks: its English');
         assert.strictEqual(byName.wocAaZoomIn.text, 'Zoom in', 'a word German lacks: its English');
         displayLanguage('ENGLISCH__US');
         await until('English again', () => byName.wocEnable.text === 'Patch' && byName.wocHeadGeneral.text === 'General' &&
             byName.wocLogsSave.text === 'Save logs' && byName.wocGuide.text === "Hide BMW's turn box" && byName.wocStatus.text === before[0] &&
-            byName.wocHud.text === before[4] && byName.wocHudLeft.text === 'Move left');
+            byName.wocHud.text === before[4] && byName.wocHudLeft.text === 'Move map left');
         de.words = deWords;
         console.log('ok   a display language change writes every row again in its words, English for a word it lacks');
         await lserver.close();
