@@ -292,6 +292,67 @@ test('the cluster map stays while a change runs or fails on the side in effect, 
     c.close();
 });
 
+test('the arrival-time card on CarPlay\'s cluster: ticked by default, a checkbox with a patch on disk, the asked choice while it applies, after restart', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedPatch());
+    patch.announce('original', null, null);
+    await until('no patch', () => c.patchStatus && c.patchStatus.state === 'original');
+    assert.deepStrictEqual([c.canToggleCarplayEta(), c.carplayEta(), c.etaText()], [false, true, 'Arrival time on the cluster'], 'ticked by default, greyed without a patch');
+    /* The patch 0.10.4-0.10.12 wrote, the ShowUI URL edit included: current, the card on. */
+    patch.mapurl = 'eta';
+    patch.announce('patched', 'high', null);
+    await until('patched', () => c.canToggleCarplayEta());
+    assert.deepStrictEqual([c.statusText(), c.carplayEta()], ['Status: Patched', true], 'an earlier release\'s ShowUI URL edit needs no update');
+    c.toggleCarplayEta();
+    assert.strictEqual(c.carplayEta(), false, 'unticked at once');
+    assert.strictEqual(c.canToggleCarplayEta(), false, 'greyed while the change runs');
+    c.toggleCarplayEta();
+    await until('applied', () => c.patchStatus.eta === 'off' && c.pending() === 'apply' && !c.busy());
+    assert.deepStrictEqual([c.carplayEta(), c.etaText(), c.canToggleCarplayEta(), patch.mapurl], [false, 'Arrival time on the cluster (after restart)', true, 'map']);
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'carplay-eta'), [{ cmd: 'carplay-eta', on: 0 }]);
+    c.toggleCarplayEta();
+    await until('on again', () => c.patchStatus.eta === 'on' && !c.busy());
+    assert.deepStrictEqual([c.carplayEta(), patch.mapurl], [true, 'eta']);
+    /* not saved: patchd's error, the box back to the choice it holds and offered again */
+    patch.failEta = true;
+    c.toggleCarplayEta();
+    await until('not saved', () => c.patchStatus.state === 'error');
+    assert.deepStrictEqual([c.carplayEta(), c.canToggleCarplayEta()], [true, true], 'the choice patchd holds, offered again');
+    patch.failEta = false;
+    patch.announce('patched', 'high', null);
+    await until('offered again', () => c.canToggleCarplayEta());
+    /* a head unit Patch is refused on: greyed like Patch */
+    patch.conflict = 'not supported on this car (head unit: NBTEvo)';
+    patch.announce('patched', 'high', null);
+    await until('the refusal', () => c.patchStatus.conflict);
+    assert.strictEqual(c.canToggleCarplayEta(), false, 'greyed on a head unit Patch is refused on');
+    /* a conflict no Patch gets past, with a patch on (a coding read otherwise since it was planned): greyed like Patch */
+    for (const conflict of ['not patchable: self-start: onSuggestUi call not found',
+        'not supported on this car (KI_KOMBI_VARIANT 0: no cluster display is coded)',
+        'not supported on this cluster (KI_KOMBI_VARIANT 4; the map is made for KI_KOMBI_VARIANT 7)',
+        'built in on this cluster (KI_KOMBI_VARIANT 9: CarPlay and Android Auto stream the cluster map themselves)']) {
+        patch.conflict = conflict;
+        patch.announce('patched', 'high', null);
+        await until(conflict, () => c.patchStatus.conflict === conflict);
+        assert.deepStrictEqual([c.canEnable(), c.canToggleCarplayEta()], [false, false], conflict + ': greyed like Patch');
+    }
+    patch.conflict = null;
+    patch.announce('patched', 'high', null);
+    await until('offered without the conflict', () => c.canToggleCarplayEta());
+    /* refused: the choice patchd holds */
+    patch.busy = true;
+    patch.announce('patched', 'high', null);
+    await until('busy', () => c.busy());
+    assert.strictEqual(c.canToggleCarplayEta(), false, 'greyed while patchd is busy');
+    patch.busy = false;
+    patch.eta = undefined;
+    patch.announce('patched', 'high', null);
+    await until('an older patchd', () => c.patchStatus && c.patchStatus.eta === undefined && !c.busy());
+    assert.deepStrictEqual([c.canToggleCarplayEta(), c.carplayEta()], [false, null], 'a patchd without the choice: greyed');
+    c.close();
+});
+
 test('the turn card checkbox: the asked card until its change ends; the one on disk after a failure or a refusal', async (render, patch) => {
     const c = control();
     c.open();
@@ -851,13 +912,21 @@ test('an older full-frame safe area prompts CarPlay\'s Patch button, which write
     /* A daemon that omits safe (before the safe area) is taken as current. */
     patch._broadcast({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1088x480' });
     await until('older daemon', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone' && c.patchStatus.safe === undefined);
-    assert.strictEqual(SAFE, '504x368+286+72');
+    assert.strictEqual(SAFE, '504x424+286+16');
+    /* The safe area earlier releases wrote or planned: its Patch button is prompted, and writes SAFE. */
+    patch.safe = '504x368+286+72';
+    patch.announce('patched', 'high', null);
+    await until('earlier safe area', () => c.statusText() === 'Status: Update needed');
+    c.enableMap();
+    await until('applied again', () => patch.count('apply') === 2 && !patch.busy);
+    assert.strictEqual(patch.safe, SAFE);
+    await until('current again', () => c.statusText() === 'Status: Patched');
     /* The safe area 0.10.6 wrote: its Patch button is prompted, and writes SAFE. */
     patch.safe = '476x306+306+72';
     patch.announce('patched', 'high', null);
     await until('0.10.6 safe area', () => c.statusText() === 'Status: Update needed');
     c.enableMap();
-    await until('applied again', () => patch.count('apply') === 2 && !patch.busy);
+    await until('applied a third time', () => patch.count('apply') === 3 && !patch.busy);
     assert.strictEqual(patch.safe, SAFE);
     await until('current again', () => c.statusText() === 'Status: Patched');
     c.close();

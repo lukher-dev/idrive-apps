@@ -127,6 +127,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0}.{1} km",
     "Waiting for a turn": "等待转弯",
-    "No turn data": "无转弯数据"
+    "No turn data": "无转弯数据",
+    "Arrival time on the cluster": "仪表盘显示到达时间"
   }
 }

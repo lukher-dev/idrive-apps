@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "En attente d'un virage",
-    "No turn data": "Aucune donnée de virage"
+    "No turn data": "Aucune donnée de virage",
+    "Arrival time on the cluster": "Heure d'arrivée au combiné"
   }
 }

@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Väntar på en sväng",
-    "No turn data": "Ingen svängdata"
+    "No turn data": "Ingen svängdata",
+    "Arrival time on the cluster": "Ankomsttid i kombiinstrumentet"
   }
 }

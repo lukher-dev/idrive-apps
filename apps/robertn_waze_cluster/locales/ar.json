@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0}.{1} km",
     "Waiting for a turn": "بانتظار منعطف",
-    "No turn data": "لا توجد بيانات منعطفات"
+    "No turn data": "لا توجد بيانات منعطفات",
+    "Arrival time on the cluster": "وقت الوصول على لوحة العدادات"
   }
 }

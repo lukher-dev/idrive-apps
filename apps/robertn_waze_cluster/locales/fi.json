@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Odotetaan käännöstä",
-    "No turn data": "Ei käännöstietoja"
+    "No turn data": "Ei käännöstietoja",
+    "Arrival time on the cluster": "Saapumisaika mittaristossa"
   }
 }

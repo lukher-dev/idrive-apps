@@ -1434,6 +1434,21 @@ test('a patch of ours found in carplay\'s file is put back at the boot step at o
     }
 });
 
+test('that plan leaves the arrival-time card out (--eta no) where the owner turned it off (patchd\'s carplay-eta); on, missing or anything else, the arguments are the default', async () => {
+    const CODING = process.env.WOC_CODING;
+    for (const [kind, eta, off] of [['file-unproven', 'off\n', true], ['file-proven', 'off', true], ['file-unproven', null, false],
+        ['file-unproven', 'on\n', false], ['file-proven', 'no\n', false]]) {
+        const what = kind + ', carplay-eta ' + JSON.stringify(eta);
+        const w = makeWorld();
+        w.install('carplay', kind);
+        if (eta !== null) fs.writeFileSync(path.join(w.dir, 'var', 'carplay-eta'), eta);
+        const { step } = await bootUp(w, 'A');
+        assert.strictEqual(step.action, 'restored', what);
+        const m = inmem.readRecord('carplay');
+        assert.deepStrictEqual([m.enabled, m.needsPlan, m.args], [true, true, ['--panel', 'high', '--coding', CODING].concat(off ? ['--eta', 'no'] : [])], what);
+    }
+});
+
 test('the watcher\'s and patchd\'s decisions leave a patch of ours in carplay\'s file alone; only the boot step puts it back', async () => {
     const w = makeWorld();
     w.install('carplay', 'file-unproven');

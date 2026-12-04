@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Oczekiwanie na skręt",
-    "No turn data": "Brak danych o skrętach"
+    "No turn data": "Brak danych o skrętach",
+    "Arrival time on the cluster": "Czas przyjazdu na zegarach"
   }
 }

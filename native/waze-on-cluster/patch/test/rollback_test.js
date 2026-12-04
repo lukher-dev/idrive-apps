@@ -27,8 +27,10 @@
  *   G 0.10.2-0.10.3 F, with the URL with `?showETA=yes` as the initial URL;
  *                  knows F's URL too
  *   H 0.10.4-0.10.12 G, writing F's URL again, and the ShowUI URL edit;
- *                  0.10.6 writes the safe area 476x306 at 306,72, every
- *                  other release and this version's plan 504x368 at 286,72
+ *                  at 138x61 mm, 0.10.6 with the safe area 476x306 at
+ *                  306,72, every other release and I's plan 504x368 at
+ *                  286,72; this version plans 180x80 mm and 504x424 at
+ *                  286,16
  *   I 0.11.0-      as this version: the patch planned in memory, carplay
  *                  stock on disk; an earlier patch in the file put back
  * Groups A-D know four edits, E-G five, H, I and this version six. E and F
@@ -313,17 +315,27 @@ var APP_PATCH = snapshot();
 var CAR_PATCH_SHA = 'a241b0e9af9ac1eada5c5ebcf9fab06669a155376b0a5c70cd85f3c1459a88b5';
 if (BIN) ok('that patch is byte for byte the one 0.10.4-0.10.5 wrote', require('crypto').createHash('sha256').update(APP_PATCH['']).digest('hex') === CAR_PATCH_SHA);
 clear(); fs.writeFileSync(TGT, STOCK, { mode: 0o755 });
+var R = LOC.res, SAFE_OFFS = [R.safe1, R.safe2], GEOM_OFFS = [R.mm, R.px, R.safe1, R.safe2];
+function imm(buf, o) { return buf.slice(o, o + 8); }
+function inGeom(i) { return GEOM_OFFS.some(function (o) { return i >= o && i < o + 8; }); }
+/* The app's patch as this version plans it: the earlier releases' but for
+ * the geometry, 1088x480 at 180x80 mm with the safe area 504x424 at 286,16
+ * (theirs: 138x61 mm, 504x368 at 286,72). */
+var THIS_PATCH = null;
 (function () {
     var mp = makePlan(), laid = null;
     try { laid = require(path.join(NEW, 'carplay_patch.js')).overlay(STOCK, fs.readFileSync(path.join(SD, 'inmem-carplay.plan'), 'utf8')); } catch (e) { laid = { err: e.message }; }
-    ok('this version\'s plan of the app\'s patch laid over stock is that patch, carplay untouched', mp === 'OK' && !laid.err && laid.buf.equals(APP_PATCH['']) && holds() === 'stock',
-        mp + ' ' + (laid.err || ''));
+    var b = laid && laid.buf, sameElse = !!b && b.length === APP_PATCH[''].length;
+    for (var i = 0; sameElse && i < b.length; i++) if (b[i] !== APP_PATCH[''][i] && !inGeom(i)) sameElse = false;
+    var geom = b ? [b.readUInt32LE(R.px), b.readUInt32LE(R.px + 4), b.readUInt32LE(R.mm), b.readUInt32LE(R.mm + 4), b.readUInt16LE(R.safe1), b.readUInt16LE(R.safe1 + 2),
+        b.readUInt32LE(R.safe1 + 4), b.readUInt32LE(R.safe2), b.readUInt16LE(R.safe2 + 4), b.readUInt16LE(R.safe2 + 6)].join(' ') : null;
+    ok('this version\'s plan of the app\'s patch laid over stock is that patch but for the geometry, 1088x480 at 180x80 mm, safe 504x424 at 286,16; carplay untouched',
+        mp === 'OK' && !laid.err && sameElse && geom === '1088 480 180 80 0 0 504 424 286 16' && holds() === 'stock', mp + ' ' + (laid.err || '') + ' ' + sameElse + ' ' + geom);
+    if (b) THIS_PATCH = b;
     clearInmem();
 })();
 ok('every release from ' + (BIN ? '0.5.0' : '0.7.0') + ' to ' + earlier.TAG.split('@')[1] + ' is tested', RELEASES.indexOf(BIN ? '0.5.0' : '0.7.0') >= 0 && RELEASES.indexOf('0.10.6') >= 0 &&
     RELEASES.indexOf(earlier.TAG.split('@')[1]) >= 0, RELEASES.join(' '));
-var R = LOC.res, SAFE_OFFS = [R.safe1, R.safe2];
-function imm(buf, o) { return buf.slice(o, o + 8); }
 /* The safe area 0.10.6 wrote (476x306 at 306,72): the view x,y and safe
  * width, then the safe height and x,y. */
 var SAFE_0106 = [Buffer.from('00000000dc010000', 'hex'), Buffer.from('3201000032014800', 'hex')];
@@ -412,7 +424,8 @@ function inMemRelease(v, d) {
     live = plannedBy(d) === 'planned' && live; r = uninstall(d); var unH = r.code ? 'refused-' + holds() : holds(), unKind = inmemKind(d);
     var laid = null;
     try { laid = require(path.join(d, 'carplay_patch.js')).overlay(STOCK, relPlan); } catch (e) { laid = { err: e.message }; }
-    var isApp = !!laid && !laid.err && laid.buf.equals(APP_PATCH['']);
+    /* this version as the release it becomes plans its own geometry */
+    var isApp = !!laid && !laid.err && laid.buf.equals(v === NEXT ? THIS_PATCH : APP_PATCH['']);
     ok(v + ' (I) after this version\'s deactivate: its activate plans the app\'s patch in memory over stock carplay; its file restore, revert and removal leave carplay stock and the plan in place',
         up === 'planned' && isApp && live && relKind !== 'null' && recH === 'stock' && recKind !== 'null' && /stock$/.test(rmH) && rmKind !== 'null' && /stock$/.test(unH) && unKind !== 'null',
         [up, laid && laid.err || isApp, live, relKind, rec, recH, recKind, rmH, rmKind, unH, unKind].join(' '));
@@ -540,7 +553,7 @@ REPS.forEach(function (p) { unit(function () {
         var mmw = b.readUInt32LE(R.mm), mmh = b.readUInt32LE(R.mm + 4), w = b.readUInt32LE(R.px), h = b.readUInt32LE(R.px + 4);
         var vx = b.readUInt16LE(R.safe1), vy = b.readUInt16LE(R.safe1 + 2), sw = b.readUInt32LE(R.safe1 + 4);
         var sh = b.readUInt32LE(R.safe2), sx = b.readUInt16LE(R.safe2 + 4), sy = b.readUInt16LE(R.safe2 + 6);
-        var inside = w > 0 && h > 0 && sw > 0 && sh > 0 && sx + sw <= w && sy + sh <= h, ours = mmw === 138 && mmh === 61;
+        var inside = w > 0 && h > 0 && sw > 0 && sh > 0 && sx + sw <= w && sy + sh <= h, ours = (mmw === 180 && mmh === 80) || (mmw === 138 && mmh === 61);
         return inside && (ours ? vx === 0 && vy === 0 : mmw > 0 && mmh > 0) ? 'patch' : 'left';
     }
     var CUT = [

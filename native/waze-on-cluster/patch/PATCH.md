@@ -291,9 +291,10 @@ CarPlay session, when the phone reconnects.
 
 Stock IC_HIGH advertises a 1920x900 display (234x110 mm), so the phone renders
 at that size and the map would be scaled twice. Edit 4 advertises the size
-the map is shown at: the cluster's central map area, 1088x480 px at
-138x61 mm, the view area the full frame. The decoder then passes the picture
-through unscaled.
+the map is shown at: the cluster's central map area, 1088x480 px, the view
+area the full frame. The decoder then passes the picture through unscaled.
+The physical size it advertises is 180x80 mm, larger than the map area's
+138x61 mm of glass, for iOS's cluster card layout ("Safe area", below).
 
 The IC_HIGH builder in `ICSafeAreaProvider` (`0x20ca30`) fills its object from
 four `movabs` immediates; only the 8 immediate bytes after each 2-byte opcode
@@ -301,10 +302,10 @@ change:
 
 | field | immediate at | stock | patched (default) |
 |---|---|---|---|
-| mm (→ `+0x10`) | `0x20ca32` | `ea000000 6e000000` (234x110) | `8a000000 3d000000` (138x61) |
+| mm (→ `+0x10`) | `0x20ca32` | `ea000000 6e000000` (234x110) | `b4000000 50000000` (180x80) |
 | px (→ `+0x08`, `+0x18`) | `0x20ca54` | `80070000 84030000` (1920x900) | `40040000 e0010000` (1088x480) |
 | view x,y (u16) + safe width | `0x20ca66` | `00000000 64020000` | `00000000 f8010000` |
-| safe height + safe x,y (u16) | `0x20ca74` | `0e020000 0202c000` | `70010000 1e014800` |
+| safe height + safe x,y (u16) | `0x20ca74` | `0e020000 0202c000` | `a8010000 1e011000` |
 
 The getters at `0x20ce00`–`0x20cf40` read these fields; the config built from
 them (`0x2078f1`) is what `SetVideoParams` and the view-area report carry.
@@ -330,11 +331,14 @@ branch. A caller of the constructor then reads the fields the edit writes
 through one-field getters: `+0x18` (pixel size), `+0x20`, `+0x22` (view x,
 y), `+0x24` (safe width and height), `+0x2c`, `+0x2e` (safe x, y).
 
-This tool's geometry has its 138x61 mm physical size, the view area at (0,0)
-and a safe area inside the frame, so the safe area 0.10.6 wrote (476x306
-at (306, 72): `dc010000` and `32010000 32014800`) reads as patched and an
-apply rewrites it. A stock geometry has another physical size and a
-safe area inside the frame; any other geometry is not recognised.
+This tool's geometry has its 180x80 mm physical size, or the 138x61 mm
+earlier releases wrote (`8a000000 3d000000`), the view area at (0,0) and a
+safe area inside the frame. So the geometries earlier releases wrote,
+138x61 mm with the safe area 504x368 at (286, 72) (`f8010000` and
+`70010000 1e014800`) or, from 0.10.6, 476x306 at (306, 72) (`dc010000` and
+`32010000 32014800`), read as patched; the patch planned over stock writes
+this version's. A stock geometry has another physical size and a safe area
+inside the frame; any other geometry is not recognised.
 `--res stock` and `--panel mid` write the backup's stock immediates back.
 
 ### Safe area
@@ -344,14 +348,29 @@ and keeps its UI, such as the manoeuvre banner, inside the safe area; a car
 capture of the stock geometry shows exactly that. With a full-frame safe area
 the banner lands in the top-left corner, under the cluster's gauge mask.
 
-The default safe area is **504x368 at (286, 72)** (x 286–790, y 72–440):
+Apps other than Apple Maps draw their turn card in the cluster scene, inside
+the safe area: Google Maps does from 26.46.1 (26.07 had no cluster scene).
+iOS 26.1 (`CPSInstrumentClusterCardLayout`) picks the card's layout from the
+safe area and the display's physical size, and draws the cluster at 2x. At
+138 mm wide with the safe area 504x368 it picks none, and the card is
+missing; with the whole frame as the safe area it lays the card out
+against the left edge, top left, and draws it large. At 180 mm (above
+about 173 mm) the safe area gets the "center" layout: a platter
+min(safe width, 300 pt) wide, centred, the full safe height, with the turn
+card 0.41 of the safe height at its top and the arrival-time card at its
+bottom. On the car (iOS 26.x, Google Maps 26.46.1) the card was missing
+or top left and large at 138x61 mm, and centred at the top at 180x80 mm.
+
+The default safe area is **504x424 at (286, 16)** (x 286–790, y 16–440):
 
 - x: BMW's own IC_MID safe area (504x456 at (708, 153) on the panel) lies
   inside the map area at (422, 134); in map-area coordinates it spans
   x 286–790, between the native speed readout (to x ≈ 170) and consumption
   readout (from x ≈ 800).
-- y: below the native model badge, which covers the top of the area to
-  y ≈ 64.
+- y: from 16, so the turn card at the safe area's top sits clear of BMW's
+  top band; to 440, where the arrival-time card sits at its bottom.
+  Earlier releases started it at 72, below the native model badge, which
+  put the turn card lower.
 
 A smaller safe area, such as 476x306 at (306, 72), makes Apple Maps show a
 black cluster map or its turn card alone.
@@ -487,6 +506,27 @@ string and posts it to the phone as a command without waiting for the
 phone's reply, so its result, and the check that throws on an error (Edit 3,
 "Exception risk"), does not depend on the URL.
 
+**The owner's choice.** `plan --eta yes` (the default) plans the edit;
+`--eta no` leaves its sites stock. `patchd` keeps the choice in
+`/var/opt/waze-on-cluster/carplay-eta` (`on` or `off`; on when missing or
+anything else, so a patch from 0.10.4 on, which holds the edit, stays as
+it is), passes it to every plan, its own, an update's `activate` and boot
+recovery's after it put back a patch in the file, and reports it as `eta`
+in its status. The app's **Arrival time on the cluster** checkbox sends
+`{"cmd":"carplay-eta","on":0|1}`. patchd refuses it, with nothing saved,
+where it refuses CarPlay's Patch button: on a head unit that refuses our
+parts, and for a carplay the patcher does not know or another tool
+changed. Otherwise it saves the choice and, with the patch on, plans it
+again with the arguments in the plan's record (without one, the Patch
+button's), their `--eta` replaced.
+CarPlay is never restarted for it, not even where patchd may restart it:
+the new plan waits for the next head-unit start (`Patched after
+restart`). A change that makes the plan differ puts it on trial again,
+like any new plan: `proven` holds only
+for the plan it was recorded with (its SHA-256, `inmem.js`), so boot
+recovery counts the new plan from nothing, at the threshold of a patch on
+trial, until it runs healthy. Changing the choice back is a new plan too.
+
 **Found by** requestStream (Edit 3's "Found by"). Not applicable to a build
 whose name strings include `AlternateDisplays::setShowUiUrl()`: it adds
 carplay.conf's options to the ShowUI URL itself, and `status` shows
@@ -531,11 +571,13 @@ the target holds the patched bytes there. Every mode and both panels apply
 it. An apply over a patch without it adds its sites, and Edit 5's where
 they are stock or hold the URL with ETA. `status` shows `showui: ORIGINAL
 (…)` or `PATCHED (…)`, and `verify` `ShowUI URL stock` or `with ETA`.
-`patchd` reports `mapurl: "eta"` when it is in place; `"no-eta"`, for which
-the app shows `Status: Update needed`, when Edit 5 holds the URL with ETA,
-or one of Edits 5 and 6 is in place and the other stock; `"off"` when both
-are stock, as in a patch of a release without Edit 5, which an update's `activate`
-brings up to date.
+`patchd` reports `mapurl: "eta"` when both are in place and the card is
+chosen on; `"map"` when Edit 5 is in place, Edit 6 stock and the card
+chosen off; `"no-eta"`, for which the app shows `Status: Update needed`,
+when Edit 5 holds the URL with ETA, Edit 6 is in place without Edit 5, or
+Edit 6 differs from the choice; `"off"` when both are stock, as in a patch
+of a release without Edit 5, which an update's `activate` brings up to
+date.
 
 carplay 23.12.3 has `setShowUiUrl`, so the edit does not apply there (nor
 do Edits 2–4, whose sites it lacks). On carplay 21.27.4 `probe` says
@@ -826,8 +868,9 @@ loader honours the preload; the library and plan are world-readable.
 **Activation.** A change of the patch in memory takes effect when carplay
 next starts. `patchd` restarts carplay itself where it may (above,
 "Activation": SIGKILL with the run recorded, then start), so CarPlay's
-Patch and Remove patch buttons need no head-unit start there. Install and
-removal never restart it.
+Patch and Remove patch buttons need no head-unit start there. Install,
+removal and a change of the arrival-time card (Edit 6, "The owner's
+choice") never restart it.
 
 | On disk before the install | `activate` | Head-unit starts to get the map |
 |---|---|---|
@@ -1052,8 +1095,9 @@ the newest release's):
 | 0.10.4–0.10.6 (H) | stock | stock | 0.10.4–0.10.5: nothing to write; 0.10.6: its safe area 476x306 written |
 | 0.11.0–0.12.1 (I) | stock | stock | as this version: carplay put back to stock, the patch planned in memory |
 
-Every release reads this version's Edit 4 as patched (138x61 mm, a safe
-area inside the frame), and its activate writes its own safe area. A and B
+Earlier releases know only 138x61 mm as their physical size, so they read
+this version's Edit 4 (180x80 mm, a safe area inside the frame) as a stock
+geometry; their activate writes or plans their own geometry. A and B
 restore the edits' bytes of a file they recognise and refuse one
 they do not; C and later write the whole backup over a file they do not
 recognise. No content of the patched file makes every release write the
@@ -1089,8 +1133,10 @@ reverted, does not offer the phone, and the ShowUI URL of the cluster
 stream that display would carry.
 
 On those paths a release from 0.13.0 on reads the CarPlay patch in memory
-this version left. A plan made for `KI_KOMBI_VARIANT` 7 is the plan they
-make. CarPlay's plan made while the coding could not be read is one
+this version left. A plan made for `KI_KOMBI_VARIANT` 7 they arm as it
+is; they read its Edit 4 as a stock geometry (above), so their status
+says the resolution edit is missing and their Patch button plans their
+own. CarPlay's plan made while the coding could not be read is one
 releases before 0.14.19 would not make: its record is `v: 2`, which their
 `readRecord` does not read. Android Auto's plan redirects aapd.conf, which
 only this version's library applies: its record is `v: 3`, which no earlier
@@ -1098,6 +1144,16 @@ release reads. A release that reads no record finds no patch to arm, the
 service runs as it ships, its status reads it not patched, and its
 `activate` plans its own patch over the same record and plan files
 (`rollback_test.js`).
+
+**The arrival-time card.** No earlier release reads `carplay-eta`. From
+0.10.4 on each writes or plans Edit 6 wherever the build has its sites,
+so after a rollback to one of them the card is back, whatever the owner
+chose. A release from 0.11.0 to 0.14.28 that meets this version's record
+(the cases left open above) plans again with the record's arguments,
+`--eta no` included: its patcher takes `--eta` and its value as positional
+arguments after `plan` and ignores them, so that plan holds Edit 6 too.
+The choice stays in the file, and this version, installed again, plans
+with it.
 
 **Android Auto.** Every release from 0.8.0 to 0.12.1 writes its Android
 Auto patch to aapd and aapd.conf, with backups; 0.8.0–0.10.10 the
@@ -1401,9 +1457,9 @@ original is unknown. The edit:
 
 - a 1280x720 stream with the UI in its top 1280x564 (margins 0x156 at
   0,0), the map slot's 2.27:1;
-- the safe area 592x432 at (336, 84): the CarPlay safe area of the map
-  slot, 504x368 at (286, 72), at the stream's scale, so the turn card stays
-  where the gauges leave the slot clear;
+- the safe area 592x432 at (336, 84): 504x368 at (286, 72) in the map
+  slot (the CarPlay patch's safe area before 180x80 mm), at the stream's
+  scale, so the turn card stays where the gauges leave the slot clear;
 - the density chosen (150–400 dpi in steps of 10, 180 by default; kept in
   `/var/opt/waze-on-cluster/aa-density`). A lower one makes the phone take
   the screen for a larger one: more map, smaller text.

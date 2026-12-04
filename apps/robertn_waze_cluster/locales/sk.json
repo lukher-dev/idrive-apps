@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Čaká sa na odbočku",
-    "No turn data": "Žiadne údaje o odbočkách"
+    "No turn data": "Žiadne údaje o odbočkách",
+    "Arrival time on the cluster": "Čas príchodu na prístrojovej doske"
   }
 }

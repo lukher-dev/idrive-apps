@@ -316,6 +316,31 @@ try {
     r = run(['revert', '--target', tgt, '--yes']);
     ok('revert: byte-exact original', r.code === 0 && fs.readFileSync(tgt).equals(orig), r.out);
 
+    /* plan --eta: yes, the default, plans the ShowUI URL edit; no leaves its
+     * sites stock, which the plan still names, stock both ways, for the
+     * library to check; another value is refused. carplay stays as it is. */
+    var etaPlan = path.join(dir, 'eta.plan');
+    function planEta(eta) {
+        try { fs.unlinkSync(etaPlan); } catch (e) {}
+        var p = run(['plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', etaPlan].concat(eta ? ['--eta', eta] : []));
+        var text = fs.existsSync(etaPlan) ? fs.readFileSync(etaPlan, 'utf8') : '';
+        var o = text ? run(['overlay', '--target', tgt, '--plan', etaPlan]).out : '';
+        var show = text.split('\n').filter(function (l) { return /^edit showui-/.test(l); }).map(function (l) { var f = l.split(' '); return f[3] === f[4] ? 'stock' : 'patched'; });
+        return { code: p.code, out: p.out, overlay: o, show: show.join(' ') };
+    }
+    [[null, 'by default'], ['yes', '--eta yes']].forEach(function (t) {
+        r = planEta(t[0]);
+        ok('plan ' + t[1] + ': the map URL and the ShowUI URL edits', r.code === 0 && /"mapurl":true,"showui":true/.test(r.out) && r.show === 'patched patched' &&
+            /^mapurl:\s+PATCHED /m.test(r.overlay) && /^showui:\s+PATCHED /m.test(r.overlay) && /^overlay:\s+ok$/m.test(r.overlay) && fs.readFileSync(tgt).equals(orig),
+            r.out + r.overlay);
+    });
+    r = planEta('no');
+    ok('plan --eta no: the map URL edit, the ShowUI URL sites stock in the plan', r.code === 0 && /"mapurl":true,"showui":false/.test(r.out) && r.show === 'stock stock' &&
+        /^mapurl:\s+PATCHED /m.test(r.overlay) && /^showui:\s+ORIGINAL /m.test(r.overlay) && /^overlay:\s+ok$/m.test(r.overlay) && fs.readFileSync(tgt).equals(orig),
+        r.out + r.overlay);
+    r = planEta('maybe');
+    ok('plan --eta with another value: refused, no plan', r.code !== 0 && /--eta needs yes or no/.test(r.out) && !fs.existsSync(etaPlan) && fs.readFileSync(tgt).equals(orig), r.out);
+
     /* One map URL site written and not the other: unrecognised; revert
      * writes the whole backup. */
     run(['apply', '--target', tgt, '--panel', 'high', '--unproven', '--yes']);

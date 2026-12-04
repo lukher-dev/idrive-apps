@@ -29,12 +29,20 @@ down and Centre before). Android Auto's Zoom row is now Cluster map zoom.
 Show HUD map only near turns, a checkbox in HUD: the HUD map shows only as
 a turn gets close and goes about 10 s after it, unless the next turn is
 close behind. Show from, a slider on the HUD map settings page, sets how
-far before a turn:
-200 m to 2 km, 1 km by default (motorway exits from at least 1 km). It
-reads the turns the phone's navigation sends the car: Google Maps sends
-them, Waze does not. The HUD map row reads "Waiting for a turn" until then,
-or "No turn data" when the car's turn list is not available or stops
-answering.
+far before a turn: 200 m to 2 km, 1 km by default (motorway exits from at
+least 1 km). It reads the turns the phone's navigation sends the car:
+Google Maps sends them, Waze does not. The HUD map row reads "Waiting for a
+turn" until then, or "No turn data" when the car's turn list is not
+available or stops answering.
+
+CarPlay's Patch button is offered for the cluster area the phone keeps its
+turn card in, which now starts higher, so the turn card sits at the top of
+the cluster map and the arrival-time card at its bottom.
+
+Arrival time on the cluster, a checkbox in CarPlay: whether the cluster map
+shows the phone's arrival-time card. On by default, as before; a change
+applies CarPlay's patch again and takes effect after the head unit
+restarts.
 
 ## 0.6.20
 

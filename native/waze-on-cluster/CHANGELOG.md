@@ -32,6 +32,17 @@ near, and hidden again when the turn is past. The app's Show HUD map only
 near turns checkbox and its Show from slider (200 m to 2 km) are saved per
 driver profile. Off by default; the cluster's map is not affected.
 
+CarPlay: recent Google Maps (tested with 26.46.1) shows its turn card on the
+cluster, centred at the top, with the arrival-time card at the bottom. Before,
+the card was missing, or in the top-left corner and drawn large. The patch
+tells the iPhone a larger cluster size and gives its cards a taller area;
+an update applies it again, in effect from the next head-unit start.
+
+The arrival-time card on CarPlay's cluster map is now a setting, on by
+default as before: the app's Arrival time on the cluster checkbox turns it
+off. A change waits for the next head-unit start; CarPlay keeps running
+until then, so audio and navigation are not cut.
+
 ## 0.14.28
 
 Android Auto started again after a crash keeps touch and iDrive controller input.

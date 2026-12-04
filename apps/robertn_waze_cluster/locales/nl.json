@@ -127,6 +127,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0},{1} km",
     "Waiting for a turn": "Wachten op afslag",
-    "No turn data": "Geen afslaggegevens"
+    "No turn data": "Geen afslaggegevens",
+    "Arrival time on the cluster": "Aankomsttijd in paneel"
   }
 }

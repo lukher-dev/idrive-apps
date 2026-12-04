@@ -12,9 +12,9 @@
  * and a user's Remove patch is kept. An earlier release's patch on disk with
  * our backup is reverted from the backup, which goes, in the step that arms
  * the plan: nothing is pending when the running carplay's memory holds the
- * plan's bytes (that patch, current), else the apply is (an older patch, the
- * patches 0.9.11-0.10.3 wrote, 0.10.6's safe area), and its proven record
- * does not prove the plan; a new plan starts boot recovery's count afresh.
+ * plan's bytes (current), else the apply is (an older patch, the patches
+ * 0.9.11-0.10.12 wrote, whose geometry is 138x61 mm, 0.10.6's safe area),
+ * and its proven record does not prove the plan; a new plan starts boot recovery's count afresh.
  * An earlier patch beside another tool's change (foreign) is left as it is,
  * a conflict. A plan that cannot be made (an I/O error) leaves carplay
  * stock, the error in patchd's status, until the watcher plans it at the
@@ -402,19 +402,20 @@ async function main() {
 
     /* An earlier release's patch on disk, with our backup, carplay running
      * it: the file reverted from the backup, the backup dropped, the plan
-     * armed; the running carplay's memory holds the plan's bytes, so
-     * nothing is pending. */
+     * armed; the running carplay's memory holds that patch's geometry
+     * (138x61 mm), not the plan's (180x80 mm), so the apply is pending until
+     * the next head-unit start. */
     fresh(SRCBUF);
     earlierPatch();
     headUnitStart();
     patchedIno = ino(TGT);
     r = hook('activate');
-    ok('earlier release\'s patch: reverted from our backup, the backup dropped, the plan armed, nothing pending', r.code === 0 && disk() === sha(SRCBUF) &&
-        !fs.existsSync(BAK) && !fs.existsSync(TGT + '.woc-orig.json') && armed() && rec().enabled === true && marker() === null && !r.result.reboot,
-        JSON.stringify(r.result));
-    ok('earlier release\'s patch: carplay\'s running file stays linked while it runs, / read-only', ino(RUNNING) === patchedIno && mem() === 'patched' && ro());
+    ok('earlier release\'s patch: reverted from our backup, the backup dropped, the plan armed, pending', r.code === 0 && disk() === sha(SRCBUF) &&
+        !fs.existsSync(BAK) && !fs.existsSync(TGT + '.woc-orig.json') && armed() && rec().enabled === true && marker() && marker().action === 'apply' &&
+        /next head-unit start/.test(r.result.reboot || ''), JSON.stringify(r.result));
+    ok('earlier release\'s patch: carplay\'s running file stays linked while it runs, / read-only', ino(RUNNING) === patchedIno && mem() === 'mixed' && ro());
     st = await daemonStatus();
-    ok('earlier release\'s patch: patchd reports patched, nothing pending', st.state === 'patched' && st.mode === 'avb' && !st.pending, JSON.stringify(st));
+    ok('earlier release\'s patch: patchd reports the apply pending', st.pending === 'apply' && st.carplay === 'deferred', JSON.stringify(st));
     headUnitStart();
     st = await daemonStatus();
     ok('earlier release\'s patch: after the start patchd removed the unused link, carplay runs the plan', !fs.existsSync(RUNNING) && mem() === 'patched' &&
@@ -871,7 +872,11 @@ async function main() {
     r = hook('activate');
     ok('coding 7: an install keeps a proven plan proven', r.code === 0 && !r.result.reboot &&
         JSON.stringify(trial()) === JSON.stringify({ enabled: true, proven: true, trial: false }), JSON.stringify([r.result, trial()]));
+    /* The patch the plan's bytes make: an earlier release's (full) with
+     * this version's geometry, 180x80 mm and the safe area 504x424 at
+     * 286,16. */
     var current = Buffer.from(full);
+    Buffer.from('b400000050000000', 'hex').copy(current, 0x20ca32); Buffer.from('a80100001e011000', 'hex').copy(current, 0x20ca74);
     /* An earlier release's patch recorded proven, its file as given. */
     function earlierRelease(buf) {
         fresh(SRCBUF);
@@ -886,7 +891,7 @@ async function main() {
         var b = Buffer.from(SRCBUF);
         b.writeUInt32LE(0xfff7f2bc >>> 0, SLOT);
         Buffer.from('e89f000000', 'hex').copy(b, 0x18176c);
-        edits.forEach(function (e) { current.copy(b, e[0], e[0], e[0] + e[1]); });
+        edits.forEach(function (e) { full.copy(b, e[0], e[0], e[0] + e[1]); });
         return earlierRelease(b);
     }
     r = earlierRelease(current);
@@ -907,7 +912,7 @@ async function main() {
      * plan on trial, and boot recovery's count of the patch it replaces
      * (a failure counted) starts again at nothing, so the plan is armed. */
     (function () {
-        var st = require('../recovery.js').TARGETS.carplay.state, b = Buffer.from(current);
+        var st = require('../recovery.js').TARGETS.carplay.state, b = Buffer.from(full);
         Buffer.from('00000000dc010000', 'hex').copy(b, 0x20ca66); Buffer.from('3201000032014800', 'hex').copy(b, 0x20ca74);
         fresh(SRCBUF);
         earlierPatch();
@@ -923,15 +928,16 @@ async function main() {
             !!counted && counted.fails === 0, JSON.stringify([r.result, trial(), counted]));
         try { fs.unlinkSync(st); } catch (e) {}
     })();
-    /* The safe area 0.10.6 wrote (476x306 at 306,72), in place of this version's. */
+    /* The safe area 0.10.6 wrote (476x306 at 306,72), in place of the other releases'. */
     function safe0106(b) { Buffer.from('00000000dc010000', 'hex').copy(b, 0x20ca66); Buffer.from('3201000032014800', 'hex').copy(b, 0x20ca74); return b; }
     var olderPatches = [['an older patch with the URL edits and the stock geometry', function () { return olderRelease(URLS); }],
-        ['0.10.6\'s patch', function () { return earlierRelease(safe0106(Buffer.from(current))); }],
+        ['the patch 0.10.4-0.10.12 wrote (138x61 mm)', function () { return earlierRelease(Buffer.from(full)); }],
+        ['0.10.6\'s patch', function () { return earlierRelease(safe0106(Buffer.from(full))); }],
         ['a patch without the URL edits', function () { return olderRelease(RES); }],
         ['0.9.11\'s patch', function () { return olderRelease(RES.concat(URLS.slice(0, 2))); }]];
-    var olderMu = require('../carplay_locate.js').locate(current).mapurl, etaForm = olderMu.forms.filter(function (f) { return f.name === 'eta'; })[0];
+    var olderMu = require('../carplay_locate.js').locate(full).mapurl, etaForm = olderMu.forms.filter(function (f) { return f.name === 'eta'; })[0];
     olderPatches.push(['0.10.2\'s patch', function () {
-        var withEta = Buffer.from(current);
+        var withEta = Buffer.from(full);
         Buffer.from(etaForm.slotBytes, 'hex').copy(withEta, olderMu.slot); Buffer.from(etaForm.leaBytes, 'hex').copy(withEta, olderMu.lea);
         SRCBUF.copy(withEta, 0x2908a0, 0x2908a0, 0x2908a0 + 64); SRCBUF.copy(withEta, 0x18188a, 0x18188a, 0x18188a + 11);
         return earlierRelease(withEta);

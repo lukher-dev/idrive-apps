@@ -125,6 +125,7 @@
     "{0} km": "{0} km",
     "{0}.{1} km": "{0}.{1} km",
     "Waiting for a turn": "กำลังรอทางเลี้ยว",
-    "No turn data": "ไม่มีข้อมูลทางเลี้ยว"
+    "No turn data": "ไม่มีข้อมูลทางเลี้ยว",
+    "Arrival time on the cluster": "เวลาถึงบนหน้าปัด"
   }
 }

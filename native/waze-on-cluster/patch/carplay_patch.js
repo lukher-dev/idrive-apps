@@ -29,11 +29,11 @@
  *            areas, held as four `movabs` immediates in one builder function.
  *            The stock cluster display is larger than the part this tool
  *            shows, so the patch with `--panel high` rewrites the geometry to the
- *            displayed size (1088x480 px at 138x61 mm, view area the full
+ *            displayed size (1088x480 px at 180x80 mm, view area the full
  *            frame) and the phone renders its cluster map at that size. The
  *            safe area, where the phone keeps its guidance UI, is the part of
- *            the frame the gauges and native readouts leave visible (504x368
- *            at 286,72). `--res WxH` picks another pixel size at the same
+ *            the frame between the gauges' native readouts (504x424 at
+ *            286,16). `--res WxH` picks another pixel size at the same
  *            physical size, `--safe` another safe area; `--res stock`, and
  *            `--panel mid`, keep the build's stock geometry.
  *
@@ -56,10 +56,12 @@
  *            during a route. Two sites: the log text of that ShowUI call's
  *            result check, cut to `mCinemoCarPlay->ShowUI(` followed by the
  *            URL, and requestStream's 11 bytes reading the cluster display's
- *            URL for ShowUI, rewritten to load the URL. Applied in every
- *            mode on a build where it is found; a build where it is not, or
- *            one that adds carplay.conf's SHOW_UI_OPTIONS to the URL itself,
- *            gets the other edits without it.
+ *            URL for ShowUI, rewritten to load the URL. Planned with `--eta
+ *            yes` (the default); with `--eta no` both sites are left stock.
+ *            Applied in every mode on a build where it is found; a build
+ *            where it is not, or one that adds carplay.conf's
+ *            SHOW_UI_OPTIONS to the URL itself, gets the other edits
+ *            without it.
  *
  *            The two sites of the map URL or the ShowUI URL edit holding
  *            different forms, or one written and not the other, read as
@@ -82,7 +84,7 @@
  *
  *   carplay_patch.js status  [--target <file>] [--coding <shm>]
  *   carplay_patch.js probe   [<file>]
- *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--coding <shm>] [--unproven]
+ *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock] [--safe WxH+X+Y|full] [--eta yes|no] --out <file> [--target <file>] [--coding <shm>] [--unproven]
  *   carplay_patch.js overlay --plan <file> [--target <file>]
  *   carplay_patch.js revert  [--target <file>] [--yes] [--drop-backup]
  *   carplay_patch.js verify  [--target <file>]
@@ -141,16 +143,25 @@ var SHIPPED = {
 };
 
 /* The geometry `--panel high` advertises: the cluster's 1088x480 central map
- * area (138x61 mm of glass), which the render's texture covers pixel for
- * pixel. Every geometry this tool writes has this physical size, which tells
- * it from a build's stock geometry. */
-var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 };
+ * area, which the render's texture covers pixel for pixel, at 180x80 mm
+ * (PATCH.md "Edit 4"). The map area is 138x61 mm of glass, but iOS lays
+ * out its cluster card for apps other than Apple Maps from the safe area
+ * and the physical size: at 138 mm the default safe area gets no layout,
+ * above about 173 mm the "center" one, and the content is drawn smaller.
+ * Every geometry this tool plans has this physical size, and every one
+ * earlier releases wrote one in RES_EARLIER_MM, which tells it from a
+ * build's stock geometry. */
+var RES_DEFAULT = { w: 1088, h: 480, mmw: 180, mmh: 80 };
+/* The physical size earlier releases wrote, still read as this tool's. */
+var RES_EARLIER_MM = [{ mmw: 138, mmh: 61 }];
 /* The default safe area in the 1088x480 frame (PATCH.md "Safe area"): x
  * from BMW's own IC_MID safe area (which lies inside the map area), y from
- * below the native model badge. Other --res sizes scale it. The
- * safe area 0.10.6 wrote (476x306 at 306,72) reads as patched, and the patch
- * rewrites it. */
-var SAFE_DEFAULT = { x: 286, y: 72, w: 504, h: 368 };
+ * 16 to 440, so iOS's turn card, at the safe area's top, clears BMW's top
+ * band and the arrival-time card sits at its bottom. Other --res sizes
+ * scale it. The safe areas earlier releases wrote (504x368 at 286,72;
+ * 0.10.6's 476x306 at 306,72) read as patched, and the patch rewrites
+ * them. */
+var SAFE_DEFAULT = { x: 286, y: 16, w: 504, h: 424 };
 var EDITS = ['variant', 'sink', 'selfstart', 'res'];
 var URL_EDITS = ['mapurl', 'showui'];
 
@@ -259,14 +270,14 @@ function readRes(buf, r) {
     };
 }
 
-/* This tool's geometry has its physical size, the view area at (0,0) and a
- * safe area inside the frame; a stock one has another physical size and a
- * safe area inside the frame. */
+/* This tool's geometry has one of its physical sizes, the view area at
+ * (0,0) and a safe area inside the frame; a stock one has another physical
+ * size and a safe area inside the frame. */
 function resState(buf, r) {
     if (!r.ok) return { state: 'unknown', reason: r.reason };
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
-    var ours = g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh;
+    var ours = [RES_DEFAULT].concat(RES_EARLIER_MM).some(function (m) { return g.mmw === m.mmw && g.mmh === m.mmh; });
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
@@ -446,7 +457,7 @@ function sinkUrlFor(capture, sink) {
 /* The geometry the patch writes, or null for the build's stock IC_HIGH
  * geometry (--res stock and the mid panel; the mid builder is never
  * rewritten). The high panel advertises this tool's display size: --res WxH,
- * or the default, at the map area's physical size, with the default safe
+ * or the default, at RES_DEFAULT's physical size, with the default safe
  * area scaled to that size, --safe WxH+X+Y, or --safe full (the whole frame). */
 function resFor(panel, res, safe) {
     if (res !== undefined && panel !== 'high') die('--res rewrites the IC_HIGH geometry; it goes with --panel high');
@@ -469,7 +480,7 @@ function resFor(panel, res, safe) {
         g.safew = w; g.safeh = h; g.safex = 0; g.safey = 0;
     } else if (safe !== undefined) {
         var sm = /^([0-9]+)x([0-9]+)\+([0-9]+)\+([0-9]+)$/.exec(safe || '');
-        if (!sm) die('--safe needs WxH+X+Y (e.g. 504x368+286+72) or "full"');
+        if (!sm) die('--safe needs WxH+X+Y (e.g. 504x424+286+16) or "full"');
         g.safew = parseInt(sm[1], 10); g.safeh = parseInt(sm[2], 10);
         g.safex = parseInt(sm[3], 10); g.safey = parseInt(sm[4], 10);
         if (g.safew < 16 || g.safeh < 16 || g.safex + g.safew > w || g.safey + g.safeh > h)
@@ -581,8 +592,10 @@ function restorePlan(target, cur, c) {
  * writes ({ mapurl, showui, res }: what the edit leaves written), wrong (why
  * the edited image does not read as exactly the requested state, at the
  * same sites, changed only in the edit regions; null when it does) }. The
- * in-memory plan (plan) comes from here. */
-function edited(buf, c, orig, panel, sinkUrl, wantRes) {
+ * in-memory plan (plan) comes from here, from the pristine build (buf is
+ * orig), so `eta` 'no' leaves the ShowUI URL sites as buf holds them:
+ * stock, which `wrong` checks. */
+function edited(buf, c, orig, panel, sinkUrl, wantRes, eta) {
     var slotLen = locator.SINK_STOCK.length;
     var loc = c.loc, out = Buffer.from(buf), changed = [];
     function put(what, off, bytes) {
@@ -617,8 +630,10 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
         put(resText, o, wantRes ? resBuf.slice(i * 8, i * 8 + 8) : orig.slice(o, o + 8));
     });
 
-    /* The URL edits, in every mode, where the build has them. */
-    var writes = { mapurl: c.mapurl.state !== 'absent', showui: c.showui.state !== 'absent', res: wantRes };
+    /* The map URL edit (the cluster map from connect) where the build has
+     * it. The ShowUI URL edit, which asks for the arrival-time card, with
+     * eta 'yes' (the default); with 'no' its sites are left stock. */
+    var writes = { mapurl: c.mapurl.state !== 'absent', showui: c.showui.state !== 'absent' && eta !== 'no', res: wantRes };
     if (writes.mapurl) c.mapurl.sites.forEach(function (s) { put('map URL -> ' + MAP_URL, s[0], Buffer.from(s[1], 'hex')); });
     if (writes.showui) c.showui.sites.forEach(function (s) { put('ShowUI URL -> ' + SHOWUI_URL, s[0], Buffer.from(s[1], 'hex')); });
 
@@ -631,7 +646,7 @@ function edited(buf, c, orig, panel, sinkUrl, wantRes) {
         : cc.selfstart.state !== 'patched' ? 'self-start'
         : cc.res.state !== (wantRes ? 'patched' : 'original') ? 'resolution'
         : cc.mapurl.state !== (writes.mapurl ? 'patched' : 'absent') ? 'map URL'
-        : cc.showui.state !== (writes.showui ? 'patched' : 'absent') ? 'ShowUI URL'
+        : cc.showui.state !== (writes.showui ? 'patched' : c.showui.state === 'absent' ? 'absent' : 'original') ? 'ShowUI URL'
         : !onlyRegionsDiffer(buf, out, regions(c)) ? 'bytes outside the edit regions' : null;
     return { out: out, changed: changed, writes: writes, wrong: wrong };
 }
@@ -837,7 +852,7 @@ function overlay(buf, text) {
  * one JSON line: build, version, sha256, size, edits, coding ('ok',
  * 'unreadable'), variant (the coding read, null when unreadable), writes,
  * planSha256. */
-function cmdPlan(target, panel, capture, sink, res, safe, codingFile, outFile) {
+function cmdPlan(target, panel, capture, sink, res, safe, codingFile, outFile, eta) {
     var hu = headUnit.refused();
     if (hu) die('refusing: ' + hu);
     if (!outFile) die('plan needs --out <file>');
@@ -851,7 +866,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, codingFile, outFile) {
     if (bad.length) die('refusing: ' + bad.join('; '));
     var why = notPristine(c);
     if (why) die('in memory needs the pristine build on disk: ' + why);
-    var e = edited(buf, c, buf, panel, sinkUrl, wantRes);
+    var e = edited(buf, c, buf, panel, sinkUrl, wantRes, eta);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
     var p = planText(buf, e.out, c);
     if (p.err) die('refusing: ' + p.err);
@@ -922,6 +937,9 @@ function parseArgs(argv) {
             a.res = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
         } else if (t === '--safe') {
             a.safe = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
+        } else if (t === '--eta') {
+            a.eta = argv[++i];
+            if (a.eta !== 'yes' && a.eta !== 'no') die('--eta needs yes or no');
         } else a._.push(t);
     }
     return a;
@@ -936,9 +954,9 @@ function main() {
     else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay');
     else if (cmd === 'revert') cmdRevert(target, a.yes, a.force, a.dropBackup);
     else if (cmd === 'verify') cmdVerify(target);
-    else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, coding, a.out);
+    else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, coding, a.out, a.eta);
     else if (cmd === 'overlay') { cmdOverlay(target, a.plan); line('end', 'complete'); }
-    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--coding <shm>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
+    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--coding <shm>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--eta yes|no] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
 }
 
 /* Whether target holds a change besides our edits, against its original
