@@ -14,8 +14,9 @@
  * reverted; the ShowUI URL sites found by structure, stock, patched, one
  * written, cut short inside either site, each of their checks broken with
  * the other edits patched, a build that adds carplay.conf's options itself
- * left alone; the geometry the high panel plans for the conf's tex_size
- * and for --res, and Cockpit+'s FullView geometry read as ours; carplay
+ * left alone; the geometry the high panel plans for the conf's tex_size,
+ * for --res and beside each ShowUI URL form, and Cockpit+'s FullView
+ * geometry read as ours; carplay
  * 22.28.3's stock bytes of both edits checked against the code they
  * encode. With CARPLAY_BIN, the reference
  * build's sites are the documented offsets; with CARPLAY_BINS (paths
@@ -429,8 +430,9 @@ try {
      * 620x410 at 506,149 for a conf of 1632x720, the shipped one too; else
      * 1088x480 at 180x80 mm, 504x424 at 286,16. --res names a size: the
      * same geometry for each of those sizes, whatever the conf, any other
-     * scaled from 1088x480's; --safe sets the safe area. */
-    var geomPlan = path.join(dir, 'geom.plan'), conf = path.join(dir, 'waze-on-cluster.conf');
+     * scaled from 1088x480's; --safe sets the safe area; --eta and --turns
+     * change only the ShowUI URL. */
+    var geomPlan = path.join(dir, 'geom.plan'), conf = path.join(dir, 'waze-on-cluster.conf'), geomOut = '';
     function planGeom(texSize, args) {
         try { fs.unlinkSync(geomPlan); } catch (e) {}
         if (texSize === null) { try { fs.unlinkSync(conf); } catch (e) {} } else fs.writeFileSync(conf, '# a conf\ntex_size = ' + texSize + '\nmap_rect =\n');
@@ -438,6 +440,7 @@ try {
         var p = cp.spawnSync(process.execPath, [SCRIPT, 'plan', '--target', tgt, '--panel', 'high', '--unproven', '--out', geomPlan].concat(args || []),
             { encoding: 'utf8', env: env });
         var o = fs.existsSync(geomPlan) ? cp.spawnSync(process.execPath, [SCRIPT, 'overlay', '--target', tgt, '--plan', geomPlan], { encoding: 'utf8' }).stdout : '';
+        geomOut = o || '';
         var m = /^res:\s+PATCHED \(IC_HIGH advertises (.*)\)$/m.exec(o || '');
         return m ? m[1] : 'no plan: ' + p.stdout + p.stderr;
     }
@@ -455,6 +458,12 @@ try {
     ok('plan --res 800x360, a conf of 1632x720: scaled from 1088x480\'s, at 180x80 mm', r === '800x360 at 180x80mm, safe 371x318 at 210,12', r);
     r = planGeom('1632x720', ['--safe', '840x570+396+40']);
     ok('plan --safe 840x570+396+40, a conf of 1632x720: that safe area', r === '1632x720 at 250x110mm, safe 840x570 at 396,40', r);
+    [[['--eta', 'no', '--turns', 'no'], 'maps:/car/instrumentcluster/map'], [['--eta', 'yes', '--turns', 'no'], 'maps:/car/instrumentcluster/map?showETA=yes'],
+        [['--eta', 'yes', '--turns', 'yes'], 'maps:/car/instrumentcluster?showETA=yes']].forEach(function (t) {
+        r = planGeom('1632x720', t[0]);
+        var u = /^showui:\s+PATCHED \(ShowUI asks the phone for ([^,)\s]+)/m.exec(geomOut);
+        ok('plan ' + t[0].join(' ') + ', a conf of 1632x720: ' + G1632 + ', the ShowUI URL ' + t[1], r === G1632 && !!u && u[1] === t[1], r + ' ' + geomOut);
+    });
     try { fs.unlinkSync(conf); } catch (e) {}
     ok('plans leave carplay as it is', fs.readFileSync(tgt).equals(orig));
 

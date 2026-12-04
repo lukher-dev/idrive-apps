@@ -1450,21 +1450,25 @@ test('that plan leaves the turn and arrival cards out (--eta no --turns no) wher
     }
 });
 
-test('a plan the boot step makes again advertises the geometry the conf beside the patcher asks for: 1632x720 at 250x110 mm for its tex_size 1632x720, else 1088x480 at 180x80 mm', async () => {
+test('a plan the boot step makes again advertises the geometry the conf beside the patcher asks for: 1632x720 at 250x110 mm for its tex_size 1632x720, else 1088x480 at 180x80 mm; the cards choice in its arguments kept', async () => {
     makeWorld();
     fs.writeFileSync(CARPLAY, require('./synthetic_carplay.js').build({}).buf, { mode: 0o755 });
     const conf = path.join(ROOT, 'geometry.conf'), was = process.env.WOC_CONF;
-    const args = ['--panel', 'high', '--coding', process.env.WOC_CODING];
+    const base = ['--panel', 'high', '--coding', process.env.WOC_CODING];
+    /* the arguments the boot step records (planArgs): the default, or the cards off */
+    const choices = [[[], 'maps:/car/instrumentcluster?showETA=yes'], [['--eta', 'no', '--turns', 'no'], 'maps:/car/instrumentcluster/map']];
     try {
-        for (const [tex, want] of [['1632x720', '1632x720 at 250x110mm, safe 620x410 at 506,149'], ['1088x480', '1088x480 at 180x80mm, safe 504x424 at 286,16']]) {
+        const geometries = [['1632x720', '1632x720 at 250x110mm, safe 620x410 at 506,149'], ['1088x480', '1088x480 at 180x80mm, safe 504x424 at 286,16']];
+        for (const [tex, want, cards, url] of geometries.flatMap(([t, g]) => choices.map(([c, u]) => [t, g, c, u]))) {
             fs.writeFileSync(conf, 'tex_size = ' + tex + '\n');
             process.env.WOC_CONF = conf;
-            inmem.planFailed('carplay', args, 'a patch in carplay\'s files was put back as they ship at the start; planned again');
+            inmem.planFailed('carplay', base.concat(cards), 'a patch in carplay\'s files was put back as they ship at the start; planned again');
             const planned = await new Promise((resolve) => recovery.retryPlan('carplay', resolve, 0, 60000));
             const o = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'carplay_patch.js'), 'overlay', '--target', CARPLAY, '--plan', IP.plan],
                 { encoding: 'utf8' }).stdout;
             const m = /^res:\s+PATCHED \(IC_HIGH advertises (.*)\)$/m.exec(o);
-            assert(planned && m && m[1] === want, tex + ': ' + o);
+            const u = /^showui:\s+PATCHED \(ShowUI asks the phone for ([^,)\s]+)/m.exec(o);
+            assert(planned && m && m[1] === want && u && u[1] === url, tex + ' ' + cards.join(' ') + ': ' + o);
             clearInmem();
         }
     } finally {
