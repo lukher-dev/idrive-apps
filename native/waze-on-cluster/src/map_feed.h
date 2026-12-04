@@ -51,6 +51,12 @@
  * The host ending, or the renderer going away, puts the layer back on the
  * feed's own target.
  *
+ * Unhosted on the map target, with no map_rect, a frame larger than the
+ * slot in both directions (the full-screen 1632x720 picture) has its
+ * middle shown: seven tenths of its width at the slot's shape, centred,
+ * scaled by the worker to the slot (1140x502 at 246,108 to 1088x480), as
+ * a host's part is.
+ *
  * With hosted_vpp_scale (FeedConfig::vpp_scale), the part and its size go
  * to the decoder instead (part()), whose VPP makes them on the GPU: such a
  * frame goes as it is (offer_part), after any the worker has, and one of a

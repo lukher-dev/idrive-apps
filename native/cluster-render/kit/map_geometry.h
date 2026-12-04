@@ -24,6 +24,11 @@ namespace crk {
 
 constexpr uint32_t kMapAreaWidth = 1088;
 constexpr uint32_t kMapAreaHeight = 480;
+/* The largest map texture: the map area at 1.5x, the panel's height, a
+ * picture as wide as the panel shows between the dials (Cockpit+'s
+ * FullView), which the Map slot shows scaled. */
+constexpr uint32_t kMaxMapTexWidth = 1632;
+constexpr uint32_t kMaxMapTexHeight = 720;
 
 /* Scene pixels. The quad is centred on both axes, so y is the same measured
  * from the top or (as the scene's camera does) from the bottom. */
@@ -35,9 +40,11 @@ QuadRect map_quad(uint32_t scene_w, uint32_t scene_h, uint32_t tex_w, uint32_t t
 
 /* Why a tex_w x tex_h frame cannot be the map texture (its 4:2:0 atlas,
  * yuv_atlas.h), or null. Both sides even (the H.264 4:2:0 picture the phone
- * sends), at least 64x32, and at most the map area: more pixels than the area
- * shows are only scaled away. The width is a multiple of 4, so every atlas
- * row is a whole number of 4-byte words (GL's default unpack alignment). */
+ * sends), at least 64x32, and at most kMaxMapTexWidth x kMaxMapTexHeight:
+ * more than the map area only for a picture shown larger elsewhere (a host
+ * on the panel), as the Map slot shows only the map area. The width is a
+ * multiple of 4, so every atlas row is a whole number of 4-byte words (GL's
+ * default unpack alignment). */
 const char *texture_size_error(uint32_t tex_w, uint32_t tex_h);
 
 }  // namespace crk

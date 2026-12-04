@@ -195,6 +195,38 @@ void MapFeed::make_layer()
         shape_.level_bits = cfg_.scaled_level_bits;
         shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;
         shape_.black = cfg_.hud_black_background;
+    } else if (cfg_.target == "map" && !cfg_.rect.set() && cfg_.video.w > sw && cfg_.video.h > sh && sw >= 64 &&
+               sh >= 32) {
+        /* A picture larger than the map slot, on it (the full-screen
+         * 1632x720 one, made for a host on the panel): its middle, seven
+         * tenths of its width at the slot's shape, scaled to the slot, so
+         * the slot shows the map near the size a picture of its own size
+         * has, not the whole picture squeezed in. Ported from Cockpit+
+         * (Hyperionism/idrive7-cockpit-plus, GPL-3.0). */
+        const uint32_t cw = std::min(cfg_.video.w, std::max(sw, (cfg_.video.w * 7u / 10u) & ~3u));
+        const uint32_t ch = std::min(cfg_.video.h, std::max(sh, (uint32_t)((uint64_t)cw * sh / sw) & ~1u));
+        const uint32_t cx = ((cfg_.video.w - cw) / 2u) & ~1u, cy = ((cfg_.video.h - ch) / 2u) & ~1u;
+        q.x += (q.w - sw) / 2;
+        q.y += (q.h - sh) / 2;
+        q.w = sw;
+        q.h = sh;
+        vo.w = sw;
+        vo.h = sh;
+        scaling_ = true;
+        shape_ = ScaleShape();
+        shape_.w = cfg_.video.w;
+        shape_.h = cfg_.video.h;
+        shape_.dw = sw;
+        shape_.dh = sh;
+        shape_.crop_x = cx;
+        shape_.crop_y = cy;
+        shape_.crop_w = cw;
+        shape_.crop_h = ch;
+        shape_.level_bits = cfg_.video.level_bits;
+        if (cfg_.vpp_scale)
+            part_ = OutputPart{cx, cy, cw, ch, sw, sh};
+        log_info("render: on %s the picture's middle %ux%u at %u,%u, as %ux%u%s", cfg_.target.c_str(), cw, ch, cx, cy,
+                 sw, sh, part_.set() ? ", made by VPP (hosted_vpp_scale)" : "");
     }
     /* a VPP-made picture is of no use to a layer of another part, or none */
     if (held_part_.set() && held_part_ != part_) {

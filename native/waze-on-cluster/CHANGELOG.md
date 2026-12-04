@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+The phone draws the cluster map at 1632x720, as wide as an app hosting the
+map on the panel (Cockpit+'s FullView) shows it between the dials. With no
+such app the cluster's own map area shows the picture's middle, near the
+size it had before. `tex_size = 1088x480` in the conf brings back the
+picture the map area showed whole. Ported from Cockpit+
+(Hyperionism/idrive7-cockpit-plus).
+
 CarPlay: recent Google Maps (tested with 26.46.1) shows its turn card on the
 cluster, centred at the top, with the arrival-time card at the bottom. Before,
 the card was missing, or in the top-left corner and drawn large. The patch

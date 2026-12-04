@@ -4,6 +4,8 @@
 
 An app that hosts the map on the panel can ask for a mask (`mask_mode`, `mask_feather`), which fades the map out towards the cluster's bezel, around the dials or between them. The hello says `host_mask` 1. The mask comes from Cockpit+ (Hyperionism/idrive7-cockpit-plus).
 
+The kit takes map pictures up to 1632x720, the map area at 1.5x (map_geometry.h).
+
 ## 0.8.23
 
 On iDrive 7, the HUD map steps aside for all of BMW's HUD pop-ups, not only its lists: calls, apps' pop-ups such as Traffic Camera Information, and the xOffroad and M Drift widgets stay on the HUD while they show, and the map comes back 1.5 s after they go. Keep HUD map over BMW's pop-ups keeps the map shown over them, and on the standard HUD `hud_yield_slots = 0x322` in the local conf gives way to the lists alone.
