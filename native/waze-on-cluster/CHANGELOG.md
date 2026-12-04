@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+From 3.0.0 on this fork publishes its own releases, numbered above every
+upstream release so the Store does not take upstream's in their place.
+3.0.0 builds on upstream's 0.14.28.
+
 HUD defaults tuned on a 5 Series G30 LCI: the HUD map 100 % of the HUD's
 width, 40 px down, which takes the phone's arrival-time card below what the
 HUD shows, and hidden behind BMW's speed (250x90 at 110,320). Settings you

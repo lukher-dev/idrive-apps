@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+From 3.0.0 on this fork publishes its own releases, numbered above every
+upstream release so the Store does not take upstream's in their place.
+3.0.0 builds on upstream's 0.6.20.
+
 The main page is shorter: HUD map settings, Speed area and Android Auto map
 each open a page of their own with the rows that were on the main page.
 

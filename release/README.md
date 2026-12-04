@@ -81,6 +81,17 @@ It runs `stamp`, pushes the release commit to `main`, then `publish
 the catalog does not list yet; it tags each new version `<id>@<version>`. **Dry run**
 stamps and builds without pushing or publishing, and lists what it would
 publish. A merge to `main` during a run makes the push fail; run it again.
+Run on another branch (a test release, `gh workflow run release.yml --ref
+<branch>`), it does the same there: the release commit goes on top of that
+branch and is pushed to it, `main` is left as it is. The catalog is the
+same one, so the branch must contain the commit the published catalog names
+(`publish` refuses one that does not), and a later run on `main` publishes
+only once `main` contains the branch's release commit. A line of versions
+of its own (a fork's) starts with a commit that writes its first version
+where the release does (a tool's `component.json`, an app's
+`mgu-app.json` and its package tree): `stamp` finds no tag
+`<id>@<version>` for it and releases the component at that version, as a
+new one, and gives the next releases their next versions from its tag.
 It uses the workflow's `GITHUB_TOKEN` (`contents: write`) and publishes
 whether this repository is private or public
 (`MGU_PUBLISH_VISIBILITY=any`). `.github/workflows/test.yml` runs every

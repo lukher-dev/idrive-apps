@@ -5,7 +5,9 @@
 # publishes the new versions to this repository's GitHub Releases with the
 # catalog.json the Store reads. Run it by hand (Actions, Release), with the
 # component ids to release or none for every changed one; a dry run shows the
-# versions and builds them without pushing or publishing.
+# versions and builds them without pushing or publishing. Run on another
+# branch (a test release), it commits to that branch and pushes there; main
+# is left as it is.
 name: Release
 
 on:
@@ -32,8 +34,9 @@ concurrency:
 # contents: write token.
 jobs:
   publish:
-    # main only: the release commit goes on top of it
-    if: github.ref == 'refs/heads/main'
+    # a branch (main, or a test branch): the release commit goes on top of
+    # it; a tag or another ref is not released from
+    if: startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +66,8 @@ jobs:
           node release/release.js stamp $COMPONENTS
           git log -1 --stat
 
-      # fails when main moved on since the checkout: run the release again
+      # to the branch the run is for (GITHUB_REF, refs/heads/<branch>); fails
+      # when it moved on since the checkout: run the release again
       - name: Push the release commit
         if: ${{ !inputs.dry_run }}
         env:
@@ -75,7 +79,7 @@ jobs:
           fi
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/main
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:$GITHUB_REF"
 
       # the tools' builds run make target: Docker, preinstalled on the runner
       - name: Publish
