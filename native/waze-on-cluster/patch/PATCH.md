@@ -291,10 +291,28 @@ CarPlay session, when the phone reconnects.
 
 Stock IC_HIGH advertises a 1920x900 display (234x110 mm), so the phone renders
 at that size and the map would be scaled twice. Edit 4 advertises the size
-the map is shown at: the cluster's central map area, 1088x480 px, the view
-area the full frame. The decoder then passes the picture through unscaled.
-The physical size it advertises is 180x80 mm, larger than the map area's
-138x61 mm of glass, for iOS's cluster card layout ("Safe area", below).
+the render takes, `tex_size` in the `waze-on-cluster.conf` beside the
+patcher (the install's own; `WOC_CONF` in tests), the view area the full
+frame. The decoder then passes the picture through unscaled:
+
+| `tex_size` | px | mm | safe area |
+|---|---|---|---|
+| 1632x720 (shipped) | 1632x720 | 250x110 | 620x410 at (506, 149) |
+| any other, or none | 1088x480 | 180x80 | 504x424 at (286, 16) |
+
+1632x720 is the cluster's central map area at 1.5x and the panel's height,
+the picture an app hosting the map on the panel shows between the dials
+(Cockpit+'s FullView, Hyperionism/idrive7-cockpit-plus), whose middle the
+map slot shows when no app hosts it (README.md "Map size and upload");
+1088x480 is the map area itself. Both physical sizes are larger than the
+glass (the map area is 138x61 mm, so 1632 px are about 207 mm), for iOS's
+cluster card layout ("Safe area", below). The geometry is chosen in one
+place, the patcher (`carplay_patch.js` `GEOMETRIES`), for every plan:
+CarPlay's Patch button, an update's `activate`, boot recovery's and the
+arrival-time card's plan again pass no `--res` or `--safe`, and `patchd`
+drops one from a plan's arguments it keeps (Cockpit+'s FullView build
+planned its own). An update with another `tex_size` plans the other
+geometry, in effect from the next head-unit start.
 
 The IC_HIGH builder in `ICSafeAreaProvider` (`0x20ca30`) fills its object from
 four `movabs` immediates; only the 8 immediate bytes after each 2-byte opcode
@@ -312,8 +330,11 @@ them (`0x2078f1`) is what `SetVideoParams` and the view-area report carry.
 The IC_MID builder (`0x20caa0`) is never written: `--panel mid` advertises
 stock 1920x720, and switching high → mid restores the IC_HIGH immediates, so
 the binary carries one panel's geometry at a time. `--res WxH` (even, up to
-1920x1080) picks another pixel size at the same physical size; `--res stock`
-keeps stock. The size is negotiated at phone connection, so it applies from
+1920x1080) picks a pixel size: 1088x480 and 1632x720 their geometry
+above, any other at 1088x480's physical size with its safe area scaled;
+`--res stock` keeps stock. The table's "patched" column is 1088x480's;
+1632x720's writes `fa000000 6e000000`, `60060000 d0020000`, `00000000
+6c020000` and `9a010000 fa019500`. The size is negotiated at phone connection, so it applies from
 the next CarPlay session after CarPlay restarts.
 
 **Found by** the `ICSafeAreaProvider(const …KombiVariant::Values&)`
@@ -331,9 +352,12 @@ branch. A caller of the constructor then reads the fields the edit writes
 through one-field getters: `+0x18` (pixel size), `+0x20`, `+0x22` (view x,
 y), `+0x24` (safe width and height), `+0x2c`, `+0x2e` (safe x, y).
 
-This tool's geometry has its 180x80 mm physical size, or the 138x61 mm
-earlier releases wrote (`8a000000 3d000000`), the view area at (0,0) and a
-safe area inside the frame. So the geometries earlier releases wrote,
+This tool's geometry has one of its physical sizes, 180x80 or 250x110 mm,
+or the 138x61 mm earlier releases wrote (`8a000000 3d000000`), the view
+area at (0,0) and a safe area inside the frame. Cockpit+'s FullView build
+wrote 1632x720 with the safe area 840x570 at (396, 40), at 138x61 mm or
+180x80 mm: it reads as patched too, and `patchd` reports its safe area,
+which the app shows as Update needed. So the geometries earlier releases wrote,
 138x61 mm with the safe area 504x368 at (286, 72) (`f8010000` and
 `70010000 1e014800`) or, from 0.10.6, 476x306 at (306, 72) (`dc010000` and
 `32010000 32014800`), read as patched; the patch planned over stock writes
@@ -375,9 +399,38 @@ The default safe area is **504x424 at (286, 16)** (x 286–790, y 16–440):
 A smaller safe area, such as 476x306 at (306, 72), makes Apple Maps show a
 black cluster map or its turn card alone.
 
+The layout, from `CPSInstrumentClusterCardLayout`'s code, for a frame W px
+wide at a physical width of mm: "center" when the safe area is narrower
+than 660 x 0.153 x W / mm = 100.98 x W / mm px and taller than 115 / 0.3 x
+0.153 x W / mm = 58.65 x W / mm px; at its width or wider, left or right of
+the display's middle; narrower and not that tall, none. A safe area 202 px
+high or less shows no arrival-time card with the turn card. At 1088x480
+and 180 mm: narrower than 610.4 and taller than 354.5, so 504x424 has 106
+and 69 px to spare, and the 504x368 of earlier releases gets "center"
+from about 173 mm.
+
+For 1632x720 the safe area is **620x410 at (506, 149)** (x 506–1126, y
+149–559) at **250x110 mm**: narrower than 659.2 (39 px, 6 % to spare) and
+taller than 382.9 (27 px, 7 %). It is centred at x 816, where Cockpit+
+puts the panel's centre (its host shows the picture's rows 74–616 at
+(144, 76) on the panel, 1:1 across), and lies inside what that app's bezel
+mask (cluster-render's `mask_mode` 1) leaves wholly opaque at its default
+52 px feather, on a dark or a bright map (rows 149–559 at that width; the
+tight 36 px feather leaves 132–572, the wide 84 px one 183–540, so with
+it the cards' top and bottom rows fade). The platter is min(620 px, 300
+pt) wide, 600 px at 2x, x 516–1116, which overlaps Cockpit+'s right-hand
+widget (x 1100–1196) by 16 px; its speed readout (x 436–486, y 318–426)
+stays clear. The safe area height and the physical width trade against
+each other: a taller one does not fit the mask, a smaller physical size
+needs a taller one. 250 mm, against 207 mm of glass, draws the map and the
+cards at about 83 % of their size. On the map slot (its middle 1140x502 at
+(246, 108) shown) the safe area lands at x 248–840, y 39–431 of 1088x480.
+
 `--safe WxH+X+Y` writes another (at least 16x16, inside the frame), `--safe
-full` the whole frame; `--res` scales the default. `patchd` reports `res` and
-`safe`, and the app offers CarPlay's Patch button when either differs from the default.
+full` the whole frame; `--res` scales the default for a size `GEOMETRIES`
+lacks. `patchd` reports `res` and `safe`, and `plan_res` and `plan_safe`,
+the geometry the Patch button plans for the conf; the app offers CarPlay's
+Patch button when they differ (Update needed).
 A high-panel binary with stock geometry reads as partially patched.
 
 ## Edit 5 — map URL
@@ -1096,7 +1149,7 @@ the newest release's):
 | 0.11.0–0.12.1 (I) | stock | stock | as this version: carplay put back to stock, the patch planned in memory |
 
 Earlier releases know only 138x61 mm as their physical size, so they read
-this version's Edit 4 (180x80 mm, a safe area inside the frame) as a stock
+this version's Edit 4 (180x80 or 250x110 mm, a safe area inside the frame) as a stock
 geometry; their activate writes or plans their own geometry. A and B
 restore the edits' bytes of a file they recognise and refuse one
 they do not; C and later write the whole backup over a file they do not

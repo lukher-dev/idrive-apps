@@ -9,6 +9,13 @@ size it had before. `tex_size = 1088x480` in the conf brings back the
 picture the map area showed whole. Ported from Cockpit+
 (Hyperionism/idrive7-cockpit-plus).
 
+CarPlay's patch tells the iPhone the size the conf's `tex_size` names:
+1632x720 at 250x110 mm, with the turn and arrival-time cards inside 620x410
+at 506,149, clear of Cockpit+'s bezel fade, or 1088x480 as before. Every
+plan follows it, the Patch button's, an update's and boot recovery's, and
+patchd's status says which (`plan_res`, `plan_safe`). A patch made for the
+other size, Cockpit+'s FullView one included, shows as Update needed.
+
 CarPlay: recent Google Maps (tested with 26.46.1) shows its turn card on the
 cluster, centred at the top, with the arrival-time card at the bottom. Before,
 the card was missing, or in the top-left corner and drawn large. The patch
