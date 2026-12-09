@@ -41,6 +41,7 @@ const { buildArtifact } = require('../tool_artifact.js');
 const { components, catalogEntry, catalogTexts, retext, unmetRequires, exportHead, bumpVersion, releaseChangelog, plan, writePlan,
     prLabels } = require('../release.js');
 const catalog = require('../catalog.js');
+const external = require('../external.js');
 
 /* The members of a tgz the packer wrote (ustar), by name. */
 function untgz(file) {
@@ -466,6 +467,55 @@ test('writePlan: regex metacharacters in a required component id match literally
     assert.deepStrictEqual(r.stamp(['b']), ['a.x@1.0.1', 'b@2.0.1']);
     assert.strictEqual(r.json('b').requires['a.x'], '1.0.1');
     assert.strictEqual(r.json('b').description, '"aZx": "next"', 'literal dot did not match aZx');
+});
+
+const EXTERNAL = {
+    id: 'other-tool',
+    kind: 'tool',
+    title: 'Other',
+    version: '1.0.0',
+    artifact: { name: 'other-tool@1.0.0.tgz', size: 10, sha256: 'a'.repeat(64),
+        url: 'https://github.com/someone/other/releases/download/v1/other-tool%401.0.0.tgz' },
+    requires: { 'cluster-render': '3.0.0' }
+};
+
+function externalFile(content) {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'external-')), 'external.json');
+    fs.writeFileSync(file, JSON.stringify(content));
+    return file;
+}
+
+test('external: release/external.json lists Cockpit+ and its companion with https URLs, none of them this repository\'s', () => {
+    const entries = external.load();
+    assert.deepStrictEqual(entries.map((e) => e.id).sort(), ['cockpit-fullview', 'id7_cockpit_plus']);
+    const own = components().map((c) => c.id);
+    entries.forEach((e) => {
+        assert.ok(/^https:\/\//.test(e.artifact.url), `${e.id}: artifact url`);
+        assert.ok(e.icon === undefined || /^https:\/\//.test(e.icon), `${e.id}: icon`);
+        assert.ok(own.indexOf(e.id) < 0, `${e.id} is a component of this repository`);
+    });
+    catalog.parse(JSON.stringify({ schema: 2, components: entries }));
+});
+
+test('external: an entry without an https artifact url or icon, or a malformed one, is refused', () => {
+    assert.deepStrictEqual(external.load(externalFile({ 'someone/other': [EXTERNAL] })).map((e) => e.id), ['other-tool']);
+    const relative = Object.assign({}, EXTERNAL, { artifact: Object.assign({}, EXTERNAL.artifact, { url: 'other-tool@1.0.0.tgz' }) });
+    assert.throws(() => external.load(externalFile({ 'someone/other': [relative] })), /https/);
+    assert.throws(() => external.load(externalFile({ 'someone/other': [Object.assign({}, EXTERNAL, { icon: 'other.png' })] })), /https/);
+    assert.throws(() => external.load(externalFile({ 'someone/other': [Object.assign({}, EXTERNAL, { version: '1.0' })] })), /malformed/);
+    assert.throws(() => external.load(externalFile({ 'someone/other': [EXTERNAL], 'someone/else': [EXTERNAL] })), /twice/);
+    assert.throws(() => external.load(externalFile({ 'not a repo': [EXTERNAL] })), /owner/);
+});
+
+test('external: merge lists a new or changed entry once and refuses an id of this repository', () => {
+    const current = new Map([['cluster-render', { id: 'cluster-render', version: '3.0.0' }]]);
+    assert.deepStrictEqual(external.merge(current, [EXTERNAL], ['cluster-render']).map((e) => e.id), ['other-tool']);
+    assert.deepStrictEqual(current.get('other-tool'), EXTERNAL);
+    assert.deepStrictEqual(external.merge(current, [EXTERNAL], ['cluster-render']), [], 'listed already');
+    const newer = Object.assign({}, EXTERNAL, { version: '1.0.1', artifact: Object.assign({}, EXTERNAL.artifact, { name: 'other-tool@1.0.1.tgz' }) });
+    assert.deepStrictEqual(external.merge(current, [newer], ['cluster-render']).map((e) => e.version), ['1.0.1']);
+    assert.deepStrictEqual(unmetRequires([], current, ['cluster-render', 'other-tool']), []);
+    assert.throws(() => external.merge(current, [Object.assign({}, EXTERNAL, { id: 'cluster-render' })], ['cluster-render']), /this repository/);
 });
 
 let failed = 0;

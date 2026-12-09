@@ -40,6 +40,7 @@ const OUT = path.join(__dirname, 'out');
 const PACKER = path.join('release', 'tool_artifact.js');
 const publishTarget = require('./publish');
 const { compareVersions, textsOf, SEMVER } = require('./catalog.js');
+const external = require('./external.js');
 
 function readJson(file) {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -918,8 +919,11 @@ function cmdPublish(ids, dryRun, stamped) {
     }
     const current = new Map(published.components.map((e) => [e.id, e]));
     // the catalog lists what the repository has: a component removed from it
-    // (or renamed) leaves the catalog too
-    const inRepo = new Set(components().map((c) => c.id));
+    // (or renamed) leaves the catalog too; so does one release/external.json no longer lists
+    const repoIds = components().map((c) => c.id);
+    const outside = external.load();
+    const outsideIds = new Set(outside.map((e) => e.id));
+    const inRepo = new Set(repoIds.concat([...outsideIds]));
     const removed = [...current.keys()].filter((id) => !inRepo.has(id));
     removed.forEach((id) => current.delete(id));
     if (stamped) {
@@ -960,12 +964,15 @@ function cmdPublish(ids, dryRun, stamped) {
         if (skipped.length) {
             process.exitCode = 1;
         }
+        // another repository's components, as release/external.json lists them
+        const listedOutside = external.merge(current, outside, repoIds);
         const unmet = unmetRequires(uploads, current, [...inRepo, ...removed]);
         if (unmet.length) {
             throw new Error(`nothing published: ${unmet.join('; ')}`);
         }
         // the entries carried over list their artifact as the target does (publish.js listedUrl)
-        const relisted = [...current.values()].filter((e) => !uploads.some((x) => x.id === e.id)).filter((e) => {
+        const carried = [...current.values()].filter((e) => !uploads.some((x) => x.id === e.id) && !outsideIds.has(e.id));
+        const relisted = carried.filter((e) => {
             const url = publishTarget.listedUrl(e);
             if (url === e.artifact.url) {
                 return false;
@@ -974,14 +981,15 @@ function cmdPublish(ids, dryRun, stamped) {
             return true;
         });
         // the entries carried over list their titles and descriptions in other languages as release/texts has them
-        const retexted = retext([...current.values()].filter((e) => !uploads.some((x) => x.id === e.id)), all);
-        if (!uploads.length && !removed.length && !relisted.length && !retexted.length) {
+        const retexted = retext(carried, all);
+        if (!uploads.length && !removed.length && !relisted.length && !retexted.length && !listedOutside.length) {
             console.log('nothing new to publish');
             return;
         }
         removed.forEach((id) => console.log(`${dryRun ? 'would remove' : 'removing'} ${id}: not in the repository`));
         relisted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} at ${e.artifact.url}`));
         retexted.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} with its texts`));
+        listedOutside.forEach((e) => console.log(`${dryRun ? 'would list' : 'listing'} ${e.id}@${e.version} from ${e.artifact.url}`));
         uploads.forEach((e) => console.log(`${dryRun ? 'would publish' : 'publishing'} ${e.id}@${e.version}`));
         if (dryRun) {
             return;
